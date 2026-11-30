@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
-<link rel="stylesheet" href="assets/styles.css?v=25">
+<link rel="stylesheet" href="assets/styles.css?v=26">
 </head>
 <body>
 
@@ -184,6 +184,15 @@
             <div class="card"><div class="card-h"><div><h3>Kiểm tra khớp SKU</h3><p class="card-sub" id="mapSub"></p></div></div><div id="mapCheck"></div></div>
           </div>
         </div>
+        <div class="card lf-only" id="colorCard">
+          <div class="card-h">
+            <div><h3>Đóng góp theo màu</h3><p class="card-sub" id="colorNote">Tỷ trọng sản phẩm bán và NMV của từng màu trong khoảng đang chọn</p></div>
+            <div class="seg" id="colorGrain"><button data-m="day">Ngày</button><button data-m="week">Tuần</button><button data-m="month">Tháng</button></div>
+          </div>
+          <div class="color-top"><div class="donut-wrap"><div id="colorDonut"></div><div id="colorTable"></div></div></div>
+          <div class="chart" id="colorChart"></div>
+          <div class="legend" id="colorLegend"></div>
+        </div>
         <div class="card lf-only">
           <div class="card-h"><div><h3>Giá bán và thực thu mỗi sản phẩm</h3><p class="card-sub">Gom đơn theo giá bán thực tế (đã trừ giảm giá sản phẩm, chưa trừ voucher)</p></div></div>
           <div class="chart" id="priceChart"></div>
@@ -347,7 +356,7 @@
 </div>
 
 <div class="tooltip" id="tooltip" role="status"></div>
-<script src="assets/app.js?v=25"></script>
+<script src="assets/app.js?v=26"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>

@@ -424,7 +424,7 @@ function render() {
   $('#activeFilters').innerHTML = filt.map(f => `<span>${esc(f)}</span>`).join('');
   $('#heroNote').textContent = (filt.length ? 'Đang lọc: ' + filt.join(' · ') + ' · ' : '') + `${C.orders} đơn hợp lệ · ${C.units} sản phẩm · ${C.cxN} đơn hủy`;
   syncControls();
-  [renderBiz, renderWaterfall, renderGroups, renderTarget, renderKpi, renderVideos, renderVL, renderChannels, renderDaily, renderMonthly, renderWeekday, renderPrice, renderMulti, renderSku,
+  [renderBiz, renderWaterfall, renderGroups, renderTarget, renderKpi, renderVideos, renderVL, renderChannels, renderDaily, renderMonthly, renderWeekday, renderColors, renderPrice, renderMulti, renderSku,
    renderSkus, renderPromos, renderRegion, renderProv, renderWard, renderHour, renderCarrier, renderExpress, renderReviews, renderAds, renderOrders].forEach(f => { try { f(); } catch (e) { console.error(f.name, e); } });
   if (SHOP !== 'lf') relabel();
 }
@@ -663,6 +663,48 @@ function renderDaily() {
   $('#dailyLegend').innerHTML = `<span><i class="lg-bar" style="--c:var(--c-brand)"></i>Cột: sản phẩm bán (trục trái)</span><span><i class="lg-line" style="--c:var(--c-blue)"></i>NMV</span><span><i class="lg-line lg-dash" style="--c:var(--label-2)"></i>GMV (gồm đơn hủy)</span><span><i class="lg-line" style="--c:var(--c-ads)"></i>Chi phí Ads (đường: ₫, trục phải)</span>`;
   $('#dailyNote').textContent = { day: 'Theo ngày', week: 'Theo tuần (thứ 2 – CN)', month: 'Theo tháng' }[g] + ' · số trên đầu cột là sản phẩm bán';
   $('#dailyTitle').textContent = 'Doanh số theo ' + { day: 'ngày', week: 'tuần', month: 'tháng' }[g];
+}
+/* ---------- màu sắc (LF: Trắng / Xanh lá …) ---------- */
+const COLOR_C = { 'Trắng': '#cdbfae', 'Xanh lá': 'var(--c-teal)', 'Xanh dương': 'var(--c-blue)', 'Đen': 'var(--label-2)', 'Xám': '#a9a3b5', 'Hồng': 'var(--c-indigo)', 'Vàng': 'var(--c-amber)' };
+const COLOR_EXTRA = ['var(--c-ads)', 'var(--c-indigo)', 'var(--c-blue)', '#a9a3b5'];
+const colorName = t => { t = String(t || '').normalize('NFC').trim().toLowerCase(); if (!t) return 'Không rõ'; return t.charAt(0).toUpperCase() + t.slice(1); };
+function colorLines(os) {
+  // mỗi dòng sản phẩm (không tính quà tặng) -> { color, units, v, o }
+  const skuColor = {}; CATALOG.forEach(l => (l[6] || []).forEach(m => { if (m[2] && m[1]) skuColor[m[2]] = m[1]; }));
+  const out = [];
+  os.forEach(o => {
+    const ls = (o.lines || []).filter(l => !l.gift);
+    if (ls.length) ls.forEach(l => out.push({ color: colorName((MIDX[l.mid] || {}).mname || skuColor[l.eff] || skuColor[l.master] || ''), units: l.units, v: l.v, o }));
+    else { const parts = String(o.m || '').split('/'); out.push({ color: colorName(parts.length === 1 ? parts[0] : ''), units: o.q, v: o.v, o }); }
+  });
+  return out;
+}
+function renderColors() {
+  const card = $('#colorCard'); if (!card) return; card.hidden = SHOP !== 'lf'; if (card.hidden) return;
+  const L = colorLines(C.ok), totU = sum(L, l => l.units) || 1, totV = sum(L, l => l.v) || 1;
+  const by = new Map(); L.forEach(l => { if (!by.has(l.color)) by.set(l.color, { u: 0, v: 0, n: new Set() }); const x = by.get(l.color); x.u += l.units; x.v += l.v; x.n.add(l.o.sn); });
+  const names = [...by.keys()].sort((a, b) => by.get(b).u - by.get(a).u); let ex = 0;
+  const col = k => COLOR_C[k] || COLOR_EXTRA[ex++ % COLOR_EXTRA.length], cmap = {}; names.forEach(k => cmap[k] = col(k));
+  if (!L.length) { $('#colorDonut').innerHTML = ''; $('#colorTable').innerHTML = '<p class="empty-note">Chưa có đơn trong khoảng này.</p>'; $('#colorChart').innerHTML = ''; $('#colorLegend').innerHTML = ''; return; }
+  const parts = names.map(k => ({ l: k, v: by.get(k).u, c: cmap[k] }));
+  donut($('#colorDonut'), parts, String(totU), 'sản phẩm', p => { const x = by.get(p.l); return `<b>${esc(p.l)}</b>` + tipRows([['Sản phẩm', `${x.u} · ${pct(x.u / totU)}`], ['NMV', `${money(x.v)} · ${pct(x.v / totV)}`], ['Đơn có màu này', x.n.size], ['Giá bán TB/sp', money(x.v / (x.u || 1))]]); });
+  $('#colorTable').innerHTML = `<table><thead><tr><th>Màu</th><th class="r">SP</th><th class="r">% SP</th><th class="r">NMV</th><th class="r">% NMV</th></tr></thead><tbody>` +
+    names.map(k => { const x = by.get(k); return `<tr><td><span class="dot" style="background:${cmap[k]}"></span>${esc(k)}</td><td class="r"><b>${x.u}</b></td><td class="r">${pct(x.u / totU)}</td><td class="r">${short(x.v)} ₫</td><td class="r">${pct(x.v / totV)}</td></tr>`; }).join('') + '</tbody></table>';
+  // theo thời gian: cột chồng số sản phẩm mỗi màu
+  const n = C.days, g = S.colorGrain || (n > 400 ? 'month' : n > 120 ? 'week' : 'day');
+  $$('#colorGrain button').forEach(b => b.classList.toggle('on', b.dataset.m === g));
+  const keyOf = d => g === 'day' ? d : g === 'week' ? d - ((keyToDate(d).getUTCDay() + 6) % 7) : monthStart(monthKey(d));
+  const starts = []; for (let d = C.a; d <= C.b; d++) { const k = keyOf(d); if (!starts.length || starts[starts.length - 1] !== k) starts.push(k); }
+  const idx = new Map(starts.map((k, i) => [k, i])), B = starts.length, M = {}, V = {}; names.forEach(k => { M[k] = Array(B).fill(0); V[k] = Array(B).fill(0); });
+  L.forEach(l => { const i = idx.get(keyOf(l.o.day)); if (i == null) return; M[l.color][i] += l.units; V[l.color][i] += l.v; });
+  const lab = k => g === 'month' ? monthLabel(monthKey(k)) : dm(k);
+  const title = k => g === 'day' ? dmy(k) : g === 'week' ? `Tuần ${dm(Math.max(k, C.a))} – ${dm(Math.min(k + 6, C.b))}` : monthLabel(monthKey(k));
+  const tot = starts.map((_, i) => names.reduce((s, k) => s + M[k][i], 0));
+  colChart($('#colorChart'), { labels: starts.map(lab), series: names.map(k => ({ vals: M[k], color: cmap[k] })), yFmt: full, barLabel: v => full(v), height: 250,
+    aria: 'Sản phẩm bán theo màu', tipFn: i => `<b>${title(starts[i])}</b>` + tipRows(names.filter(k => M[k][i]).map(k => [k, `${M[k][i]} sp · ${pct(M[k][i] / (tot[i] || 1), 0)} · ${short(V[k][i])} ₫`, cmap[k]]).concat([['Tổng', tot[i] + ' sp']])) });
+  $('#colorLegend').innerHTML = names.map(k => `<span><i class="lg-bar" style="--c:${cmap[k]}"></i>${esc(k)}</span>`).join('') + '<span>Cột chồng: số sản phẩm mỗi màu</span>';
+  const first = {}; ORDERS.filter(o => !o.cx).forEach(o => colorLines([o]).forEach(l => { if (!first[l.color] || o.day < first[l.color]) first[l.color] = o.day; }));
+  $('#colorNote').textContent = 'Tỷ trọng sản phẩm bán và NMV của từng màu trong khoảng đang chọn · ' + names.map(k => `${k} bán từ ${first[k] ? dmy(first[k]) : '–'}`).join(' · ');
 }
 function renderMonthly() {
   const all = ORDERS.filter(o => (!S.sku || o.sku === S.sku || (o.skus && o.skus.includes(S.sku))) && (!S.region || o.region === S.region) && (!S.carrier || o.car === S.carrier) && (S.hour === null || o.hour === S.hour));
@@ -995,7 +1037,7 @@ function bind() {
   $('#clearHour').addEventListener('click', () => { S.hour = null; render(); });
   $('#wardBack').addEventListener('click', () => { S.prov = ''; renderProv(); renderWard(); });
   const seg = (id, key, fn) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S[key] = b.dataset.m ?? b.dataset.s; $$(id + ' button').forEach(x => x.classList.toggle('on', x === b)); if (key === 'status') S.page = 0; fn(); });
-  seg('#dailyMetric', 'grain', renderDaily); seg('#monthlyMetric', 'monthlyMetric', renderMonthly); seg('#statusSeg', 'status', renderOrders);
+  seg('#dailyMetric', 'grain', renderDaily); seg('#colorGrain', 'colorGrain', renderColors); seg('#monthlyMetric', 'monthlyMetric', renderMonthly); seg('#statusSeg', 'status', renderOrders);
   let qt; $('#orderSearch').addEventListener('input', e => { clearTimeout(qt); qt = setTimeout(() => { S.q = e.target.value; S.page = 0; renderOrders(); }, 150); });
   $('#exportBtn').addEventListener('click', exportCSV);
   $('#themeBtn').addEventListener('click', () => { const r = document.documentElement, dark = r.dataset.theme ? r.dataset.theme === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches; r.dataset.theme = dark ? 'light' : 'dark'; store.set('lf-theme', r.dataset.theme); });
