@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
-<link rel="stylesheet" href="assets/styles.css?v=26">
+<link rel="stylesheet" href="assets/styles.css?v=27">
 </head>
 <body>
 
@@ -94,7 +94,8 @@
       <button class="icon-btn only-mobile" id="openFilters" aria-label="Mở bộ lọc"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
       <div class="tb-title"><span id="tbTitle">Tổng quan</span><span class="tb-range" id="tbRange">—</span></div>
       <div class="tb-right">
-        <span class="chip-live"><i></i>Tự cập nhật 16:00 hằng ngày</span>
+        <span class="chip-live" id="chipLive"><i></i>—</span>
+        <a class="btn-ghost sm" id="updBtn" href="sync.html" target="_blank" rel="noopener" title="Mở trang đồng bộ: kéo nút ⚡ lên thanh dấu trang, rồi bấm nó trong Kênh Người Bán Shopee">⚡ Cập nhật dữ liệu</a>
         <button class="btn-ghost sm" id="exportBtn">Xuất CSV đơn hàng</button>
       </div>
     </header>
@@ -340,7 +341,7 @@
           <div><dt>Ads LF nạp / Ads Shopee tặng</dt><dd>Theo sổ giao dịch tài khoản Ads: mỗi ngày Shopee trừ tiền tặng (nhiệm vụ) trước, hết mới trừ tiền LF nạp. Chỉ phần LF nạp mới tính là chi phí.</dd></div>
           <div><dt>Phí vận chuyển</dt><dd>Hàng cồng kềnh: Shopee trợ giá phần lớn phí ship, khách trả phần còn lại. Phần ship này đi qua và không phải chi phí của shop, nên không nằm trong thực thu.</dd></div>
         </dl>
-        <p class="foot-note">Nguồn: Kênh Người Bán Shopee. Giờ theo GMT+7. Dữ liệu tự cập nhật lúc 16:00 mỗi ngày.</p>
+        <p class="foot-note">Nguồn: Kênh Người Bán Shopee. Giờ theo GMT+7. Cập nhật bằng nút ⚡ Cập nhật dashboard (dấu trang) trong Kênh Người Bán, cho cả Living Furniture và Nikon.</p>
       </section>
     </div>
   </div>
@@ -356,7 +357,7 @@
 </div>
 
 <div class="tooltip" id="tooltip" role="status"></div>
-<script src="assets/app.js?v=26"></script>
+<script src="assets/app.js?v=27"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>

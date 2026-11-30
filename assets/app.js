@@ -94,7 +94,7 @@ const S = { from: 0, to: 0, preset: '30', cmp: 'prev', sku: '', region: '', carr
 // các nhãn viết riêng cho Living Furniture (Ads "LF nạp", đơn vị "kệ") đổi sang chữ chung khi xem shop khác
 function relabel() {
   const w = document.createTreeWalker($('#app'), NodeFilter.SHOW_TEXT); let n;
-  while ((n = w.nextNode())) { const t = n.nodeValue; if (/LF nạp|kệ/.test(t)) n.nodeValue = t.replace(/LF nạp/g, 'shop nạp').replace(/\bkệ\b/g, 'sp'); }
+  while ((n = w.nextNode())) { const t = n.nodeValue; if (/LF nạp|kệ/.test(t)) n.nodeValue = t.replace(/LF nạp/g, 'shop nạp').replace(/(^|[^\p{L}\p{N}])kệ(?=$|[^\p{L}\p{N}])/gu, '$1sp').replace(/(^|[^\p{L}\p{N}])Kệ(?=$|[^\p{L}\p{N}])/gu, '$1Sản phẩm'); }
 }
 /* ================= SKU chuẩn (shop nhiều sản phẩm, vd Nikon) =================
    Mỗi dòng đơn: [sku, sl, giá, item_id, model_id, cờ]. SKU hiệu lực lấy theo phân loại hiện tại trong catalog
@@ -186,7 +186,8 @@ function prepare(d) {
   ORDERS = (d.orders || []).map(r => {
     const o = { sn: r[0], t: r[1], st: r[2], s: r[3] || '', q: r[4] || 0, v: r[5] || 0, paid: r[6] || 0, m: r[7] || '', p: r[8] || 0, prov: r[9] || '', car: r[10] || '',
       fx: r[11] || 0, sv: r[12] || 0, pi: r[13] || 0, tx: r[14] || 0, sh: r[15] || 0, pv: r[16] || 0, inc: r[17], sku: r[18] || '', ret: !!r[19], iid: r[20],
-      ward: r[21] || '', sb: r[22] || 0, sf: r[23] || 0, ss: r[24] || 0, fin: !!r[25], surcharge: r[26], deal: r[27] || '', chan: r[28] || '', exp: r[29] == null ? null : !!r[29], tp: r[30] || null, td: r[31] || null, _items: r[32] || null };
+      ward: r[21] || '', sb: r[22] || 0, sf: r[23] || 0, ss: r[24] || 0, fin: !!r[25], surcharge: r[26], deal: r[27] || '', chan: r[28] || '', exp: r[29] == null ? null : !!r[29], tp: r[30] || null, td: r[31] || null, _items: r[32] || null, slot: r[33] || null };
+    if (!o.slot) o.tp = null; // tp cũ (trước khi lấy từ logistics) là giờ hẹn lấy, không phải giờ lấy thật
     o.day = dayKey(o.t); o.hour = Math.floor(((o.t + TZ) % DAY) / 3600); o.wd = keyToDate(o.day).getUTCDay();
     o.region = regionOf(o.prov); o.cx = /hủy/i.test(o.s) || o.st === 5;
     o.cls = o.cx ? 'cx' : /trả hàng|hoàn tiền/i.test(o.s) ? 'cx' : /^Đã giao$|hoàn thành/i.test(o.s) ? 'ok' : /ĐVVC|đang giao|vận chuyển/i.test(o.s) ? 'ship' : 'wait';
@@ -511,9 +512,9 @@ function planUnits(a, b) { // kế hoạch kệ trong khoảng ngày, chia đề
   let u = 0; for (let k = a; k <= b; k++) { const d = keyToDate(k), ym = d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1), n = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); u += (PLAN.months[ym] || 0) / n; } return u;
 }
 function renderTarget() {
-  const key = 'lf-target-' + S.from + '-' + S.to, manual = +(store.get(key) || 0), t = todayKey();
+  const UW = SHOP === 'lf' ? 'kệ' : 'sp', key = 'lf-target-' + (SHOP === 'lf' ? '' : SHOP + '-') + S.from + '-' + S.to, manual = +(store.get(key) || 0), t = todayKey();
   // only days covered by the plan (T11/2026–T5/2027) are compared with the plan
-  const inPlan = k => { const d = keyToDate(k); return !!PLAN.months[d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1)]; };
+  const inPlan = k => { if (SHOP !== 'lf') return false; const d = keyToDate(k); return !!PLAN.months[d.getUTCFullYear() + '-' + p2(d.getUTCMonth() + 1)]; };
   // a range that ends today runs to the end of this month, so the plan is the whole month and the projection is month-end
   const endK = S.to === t ? monthEnd(monthKey(t)) : S.to;
   let pa = null, pb = null; for (let k = S.from; k <= endK; k++) if (inPlan(k)) { if (pa === null) pa = k; pb = k; }
@@ -525,18 +526,18 @@ function renderTarget() {
   const rate = tgt ? R.nmv / tgt : 0, rateU = tgtU ? R.units / tgtU : 0, puToDate = hasPlan && live ? planUnits(a, last) : pu;
   const netU = R.units ? (R.nmv - R.fee - R.sh - R.A.paid) / R.units : 0;
   const clipped = hasPlan && (a !== S.from || b !== S.to);
-  const sub = hasPlan ? `Kế hoạch ${full(tgtU)} kệ × giá sàn ${short(PLAN.floor)} ₫ = ${short(tgt)} ₫${clipped ? ` · chỉ tính ${dmy(a)} – ${dmy(b)} (trong kỳ kế hoạch)` : ''}` : manual ? 'Đang dùng mục tiêu NMV nhập tay' : 'Ngoài kỳ kế hoạch T11/2026–T5/2027 · nhập mục tiêu NMV';
+  const sub = hasPlan ? `Kế hoạch ${full(tgtU)} ${UW} × giá sàn ${short(PLAN.floor)} ₫ = ${short(tgt)} ₫${clipped ? ` · chỉ tính ${dmy(a)} – ${dmy(b)} (trong kỳ kế hoạch)` : ''}` : manual ? 'Đang dùng mục tiêu NMV nhập tay' : (SHOP === 'lf' ? 'Ngoài kỳ kế hoạch T11/2026–T5/2027' : 'Shop này chưa có bảng kế hoạch') + ' · nhập mục tiêu NMV vào ô bên phải';
   const tiles = [
-    `<div><b>${full(R.units)}${tgtU ? ' / ' + full(tgtU) : ''} kệ</b><span>Đã bán / kế hoạch${live && hasPlan ? ` · tiến độ đến hôm nay ${full(Math.round(puToDate))} kệ` : ''}</span></div>`,
+    `<div><b>${full(R.units)}${tgtU ? ' / ' + full(tgtU) : ''} ${UW}</b><span>${tgtU ? 'Đã bán / kế hoạch' : 'Đã bán'}${live && hasPlan ? ` · tiến độ đến hôm nay ${full(Math.round(puToDate))} ${UW}` : ''}</span></div>`,
     `<div><b>${short(R.nmv)} ₫</b><span>Net GMV${tgt ? ' · ' + pct(rate, 0) + ' của ' + short(tgt) + ' ₫' : ''}</span></div>`,
-    live && !fut ? `<div><b>${full(Math.round(projU))} kệ · ${short(proj)} ₫</b><span>Dự phóng cuối kỳ${tgtU ? ' · ' + pct(projU / tgtU, 0) + ' kế hoạch' : ''}</span></div>`
-      : `<div><b class="${tgtU && R.units < tgtU ? 'bad' : 'good'}">${tgtU ? (R.units >= tgtU ? '+' : '−') + full(Math.abs(tgtU - R.units)) + ' kệ' : '—'}</b><span>${tgtU ? (R.units >= tgtU ? 'Vượt kế hoạch' : 'Thiếu so với kế hoạch') : 'Chênh lệch kế hoạch'}</span></div>`,
-    `<div><b class="${R.units && netU < PLAN.netUnit ? 'bad' : ''}">${R.units ? short(netU) + ' ₫' : '—'}</b><span>Thực về/kệ (sau phí sàn, voucher, Ads) · KH ${short(PLAN.netUnit)} ₫</span></div>`,
-    tgtU && live ? `<div><b>${full(Math.max(0, Math.ceil((tgtU - R.units) / Math.max(1, b - t + 1))))} kệ/ngày</b><span>Cần bán mỗi ngày còn lại đến ${dmy(b)} (${b - t + 1} ngày, gồm hôm nay)</span></div>` : ''
+    live && !fut ? `<div><b>${full(Math.round(projU))} ${UW} · ${short(proj)} ₫</b><span>Dự phóng cuối kỳ${tgtU ? ' · ' + pct(projU / tgtU, 0) + ' kế hoạch' : ''}</span></div>`
+      : `<div><b class="${tgtU && R.units < tgtU ? 'bad' : 'good'}">${tgtU ? (R.units >= tgtU ? '+' : '−') + full(Math.abs(tgtU - R.units)) + ' ${UW}' : '—'}</b><span>${tgtU ? (R.units >= tgtU ? 'Vượt kế hoạch' : 'Thiếu so với kế hoạch') : 'Chênh lệch kế hoạch'}</span></div>`,
+    `<div><b class="${SHOP === 'lf' && R.units && netU < PLAN.netUnit ? 'bad' : ''}">${R.units ? short(netU) + ' ₫' : '—'}</b><span>Thực về/${UW} (sau phí sàn, voucher, Ads)${SHOP === 'lf' ? ' · KH ' + short(PLAN.netUnit) + ' ₫' : ''}</span></div>`,
+    tgtU && live ? `<div><b>${full(Math.max(0, Math.ceil((tgtU - R.units) / Math.max(1, b - t + 1))))} ${UW}/ngày</b><span>Cần bán mỗi ngày còn lại đến ${dmy(b)} (${b - t + 1} ngày, gồm hôm nay)</span></div>` : ''
   ];
-  $('#targetCard').innerHTML = `<div class="card-h"><div><h3>Mục tiêu theo kế hoạch</h3><p class="card-sub">${sub}</p></div>
+  $('#targetCard').innerHTML = `<div class="card-h"><div><h3>${SHOP === 'lf' ? 'Mục tiêu theo kế hoạch' : 'Mục tiêu NMV'}</h3><p class="card-sub">${sub}</p></div>
     <label class="target-input"><input id="targetInput" inputmode="numeric" placeholder="${tgtU ? 'Theo kế hoạch: ' + full(Math.round(pu * PLAN.floor)) : 'Nhập mục tiêu, VD 30.000.000'}" value="${manual ? full(manual) : ''}" aria-label="Mục tiêu NMV"></label></div>
-    <div class="ring-row"><div class="ring" style="--p:${Math.min(100, (tgtU ? rateU : rate) * 100).toFixed(1)}"><b>${tgtU ? pct(rateU, 0) : tgt ? pct(rate, 0) : '—'}</b><span>${tgtU ? 'kệ đã đạt' : 'NMV đã đạt'}</span></div>
+    <div class="ring-row"><div class="ring" style="--p:${Math.min(100, (tgtU ? rateU : rate) * 100).toFixed(1)}"><b>${tgtU ? pct(rateU, 0) : tgt ? pct(rate, 0) : '—'}</b><span>${tgtU ? UW + ' đã đạt' : 'NMV đã đạt'}</span></div>
     <div class="target-meta">${tiles.join('')}</div></div>`;
   $('#targetInput').addEventListener('change', e => { const v = +String(e.target.value).replace(/\D/g, ''); if (v) store.set(key, v); else store.del(key); renderTarget(); });
 }
@@ -985,10 +986,14 @@ function renderWallet() {
 
 /* ---------- orders ---------- */
 const PAGE = 20;
+const fmtTs = t => { const d = new Date((t + TZ) * 1000); return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; };
+// thời điểm đơn vị vận chuyển lấy hàng thành công; chưa lấy thì hiện khung giờ hẹn lấy
+const pickupTxt = o => o.tp ? fmtTs(o.tp) : (o.slot && o.slot[0] && !o.cx ? 'Hẹn ' + fmtTs(o.slot[0]).slice(0, 5) + (o.slot[1] ? ' ' + String(o.slot[1]).replace(/(\d{1,2}):(\d{2})\s*AM/gi, (m, h, mm) => p2(+h % 12) + ':' + mm).replace(/(\d{1,2}):(\d{2})\s*PM/gi, (m, h, mm) => p2(+h % 12 + 12) + ':' + mm).replace(/\s*-\s*/, '–') : '') : '');
+const carTxt = o => [CARRIER_NAMES[o.car] || o.car, o.chan && !(CARRIER_NAMES[o.car] || o.car || '').includes(o.chan) ? o.chan.replace(/^SPX\s*-\s*/, '') : ''].filter(Boolean);
 function orderRows() {
   const q = S.q.trim().toLowerCase();
-  const rows = C.os.filter(o => (!S.status || o.cls === S.status) && (!q || (o.sn + ' ' + o.prov + ' ' + o.ward + ' ' + o.sku + ' ' + o.m + ' ' + o.s).toLowerCase().includes(q)));
-  const key = { t: o => o.t, v: o => o.v, q: o => o.q, fee: o => o.fee, inc: o => o.income, net: o => o.prodNet, prov: o => o.prov }[S.sort] || (o => o.t);
+  const rows = C.os.filter(o => (!S.status || o.cls === S.status) && (!q || (o.sn + ' ' + o.prov + ' ' + o.ward + ' ' + o.sku + ' ' + o.m + ' ' + o.s + ' ' + o.car + ' ' + o.chan + ' ' + (CARRIER_NAMES[o.car] || '')).toLowerCase().includes(q)));
+  const key = { t: o => o.t, v: o => o.v, q: o => o.q, fee: o => o.fee, inc: o => o.income, net: o => o.prodNet, prov: o => o.prov, tp: o => o.tp || (o.slot && o.slot[0]) || 0, car: o => o.car + ' ' + o.chan }[S.sort] || (o => o.t);
   return rows.sort((a, b) => { const x = key(a), y = key(b); return (x > y ? 1 : x < y ? -1 : 0) * S.dir; });
 }
 function renderOrders() {
@@ -997,8 +1002,8 @@ function renderOrders() {
   const th = (k, l, r) => `<th class="sortable ${r ? 'r' : ''}" data-sort="${k}">${l}${S.sort === k ? (S.dir < 0 ? ' ↓' : ' ↑') : ''}</th>`;
   const fmtT = t => { const d = new Date((t + TZ) * 1000); return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; };
   const page = rows.slice(S.page * PAGE, S.page * PAGE + PAGE);
-  $('#ordersTable').innerHTML = rows.length ? `<table class="otable"><thead><tr><th>Mã đơn</th>${th('t', 'Ngày đặt')}<th>Trạng thái</th>${th('prov', 'Khu vực')}<th>Phân loại</th>${th('q', 'SL', 1)}${th('v', 'NMV', 1)}${th('fee', 'Phí sàn', 1)}<th class="r">Voucher shop</th>${th('net', 'Thực thu SP', 1)}${th('inc', 'Shopee chuyển', 1)}</tr></thead><tbody>` +
-    page.map((o, i) => `<tr data-tip="${i}"><td class="sn">${esc(o.sn)}</td><td>${fmtT(o.t)}</td><td><span class="status ${o.cls}">${esc(o.s || '—')}</span></td><td><span class="cell2">${esc(o.ward)}<em>${esc(o.prov)}</em></span></td><td>${esc(o.sku)} <span class="muted">${esc(o.m)}</span></td><td class="r">${o.q}</td><td class="r">${o.cx ? '<s class="muted">' + full(o.v) + '</s>' : full(o.v)}</td><td class="r">${o.cx ? '–' : full(o.fee)}</td><td class="r">${o.cx || !o.sh ? '–' : full(o.sh)}</td><td class="r"><b>${o.cx ? '–' : full(o.prodNet)}</b></td><td class="r">${o.cx ? '–' : full(o.income)}${o.cx ? '' : o.fin ? '<em class="tag ok">đã chốt</em>' : '<em class="tag">ước tính</em>'}</td></tr>`).join('') + '</tbody></table>'
+  $('#ordersTable').innerHTML = rows.length ? `<table class="otable"><thead><tr><th>Mã đơn</th>${th('t', 'Ngày đặt')}<th>Trạng thái</th>${th('car', 'Vận chuyển')}${th('tp', 'Shipper lấy hàng')}${th('prov', 'Khu vực')}<th>Phân loại</th>${th('q', 'SL', 1)}${th('v', 'NMV', 1)}${th('fee', 'Phí sàn', 1)}<th class="r">Voucher shop</th>${th('net', 'Thực thu SP', 1)}${th('inc', 'Shopee chuyển', 1)}</tr></thead><tbody>` +
+    page.map((o, i) => `<tr data-tip="${i}"><td class="sn">${esc(o.sn)}</td><td>${fmtT(o.t)}</td><td><span class="status ${o.cls}">${esc(o.s || '—')}</span></td><td>${(() => { const c = carTxt(o); return c.length ? `<span class="cell2">${esc(c[0])}${c[1] ? `<em>${esc(c[1])}</em>` : ''}</span>` : '–'; })()}</td><td>${o.tp ? `<b>${fmtTs(o.tp)}</b>` : pickupTxt(o) ? `<span class="muted">${esc(pickupTxt(o))}</span>` : '–'}</td><td><span class="cell2">${esc(o.ward)}<em>${esc(o.prov)}</em></span></td><td>${esc(o.sku)} <span class="muted">${esc(o.m)}</span></td><td class="r">${o.q}</td><td class="r">${o.cx ? '<s class="muted">' + full(o.v) + '</s>' : full(o.v)}</td><td class="r">${o.cx ? '–' : full(o.fee)}</td><td class="r">${o.cx || !o.sh ? '–' : full(o.sh)}</td><td class="r"><b>${o.cx ? '–' : full(o.prodNet)}</b></td><td class="r">${o.cx ? '–' : full(o.income)}${o.cx ? '' : o.fin ? '<em class="tag ok">đã chốt</em>' : '<em class="tag">ước tính</em>'}</td></tr>`).join('') + '</tbody></table>'
     : '<p class="empty-note">Không có đơn khớp bộ lọc.</p>';
   bindTips($('#ordersTable'), i => { const o = page[+i]; if (o.cx) return `<b>${esc(o.sn)}</b><div class="tr"><span>Đơn đã hủy, không tính NMV</span></div>`;
     return `<b>${esc(o.sn)} · ${o.q} × ${money(o.p)}</b>` + tipRows([o.chan ? ['Vận chuyển', esc(o.chan) + (o.exp ? ' · hỏa tốc' : '')] : null, ['Nguồn giá', SRC[o.src][0] + (o.discName ? ' · ' + esc(o.discName) : '')], ['NMV', money(o.v)], ['Phí cố định', '−' + full(o.fx) + ' · ' + pct(o.fx / o.v)], ['Phí dịch vụ', '−' + full(o.sv) + ' · ' + pct(o.sv / o.v)], ['Phí xử lý GD', '−' + full(o.tx) + ' · ' + pct(o.tx / o.v)], ['PiShip', '−' + full(o.pi)], ['Voucher shop', '−' + full(o.sh)],
@@ -1055,9 +1060,9 @@ function bind() {
 function openSheet() { $('#sidebar').classList.add('open'); $('#scrim').hidden = false; }
 function closeSheet() { $('#sidebar').classList.remove('open'); $('#scrim').hidden = true; }
 function exportCSV() {
-  const rows = orderRows(), head = ['Mã đơn', 'Ngày đặt', 'Trạng thái', 'Phường/xã', 'Tỉnh/thành', 'Miền', 'SKU', 'Phân loại', 'SL', 'Giá bán', 'NMV', 'Khách trả', 'Phí cố định', 'Phí dịch vụ', 'Phí xử lý GD', 'PiShip', 'Tổng phí sàn', 'Voucher shop', 'Voucher Shopee', 'Thực thu sản phẩm', 'Ship đi qua', 'Shopee chuyển', 'Đã chốt', 'Đối soát', 'ĐVVC'];
+  const rows = orderRows(), head = ['Mã đơn', 'Ngày đặt', 'Trạng thái', 'Phường/xã', 'Tỉnh/thành', 'Miền', 'SKU', 'Phân loại', 'SL', 'Giá bán', 'NMV', 'Khách trả', 'Phí cố định', 'Phí dịch vụ', 'Phí xử lý GD', 'PiShip', 'Tổng phí sàn', 'Voucher shop', 'Voucher Shopee', 'Thực thu sản phẩm', 'Ship đi qua', 'Shopee chuyển', 'Đã chốt', 'Đối soát', 'ĐVVC', 'Kênh vận chuyển', 'Shipper lấy hàng lúc', 'Hẹn lấy hàng', 'Giao thành công lúc'];
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const lines = rows.map(o => [o.sn, tsLabel(o.t), o.s, o.ward, o.prov, o.region, o.sku, o.m, o.q, o.p, o.cx ? 0 : o.v, o.paid, o.fx, o.sv, o.tx, o.pi, o.fee, o.sh, o.pv, o.cx ? 0 : o.prodNet, o.shipNet, o.cx ? 0 : o.income, o.fin ? 'có' : 'ước tính', o.recon == null ? '' : o.recon === 0 ? 'khớp' : 'lệch ' + o.recon, o.car].map(q).join(','));
+  const lines = rows.map(o => [o.sn, tsLabel(o.t), o.s, o.ward, o.prov, o.region, o.sku, o.m, o.q, o.p, o.cx ? 0 : o.v, o.paid, o.fx, o.sv, o.tx, o.pi, o.fee, o.sh, o.pv, o.cx ? 0 : o.prodNet, o.shipNet, o.cx ? 0 : o.income, o.fin ? 'có' : 'ước tính', o.recon == null ? '' : o.recon === 0 ? 'khớp' : 'lệch ' + o.recon, CARRIER_NAMES[o.car] || o.car, o.chan, o.tp ? tsLabel(o.tp) : '', !o.tp && o.slot ? pickupTxt(o).replace(/^Hẹn /, '') : '', o.td ? tsLabel(o.td) : ''].map(q).join(','));
   const blob = new Blob(['﻿' + [head.map(q).join(',')].concat(lines).join('\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${SHOPS[SHOP].slug}-shopee_${keyToISO(S.from)}_${keyToISO(S.to)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
@@ -1074,6 +1079,7 @@ function applyShop(shop) {
 function start(d) {
   prepare(d);
   const at = META.at ? new Date((META.at + TZ) * 1000) : null;
+  { const c = $('#chipLive'); if (c) { const ago = META.at ? (Date.now() / 1000 - META.at) / 3600 : 1e9; c.innerHTML = `<i></i>${at ? 'Cập nhật ' + p2(at.getUTCHours()) + ':' + p2(at.getUTCMinutes()) + ' ' + p2(at.getUTCDate()) + '/' + p2(at.getUTCMonth() + 1) : 'Chưa đồng bộ'}`; c.classList.toggle('stale', ago > 30); c.title = ago > 30 ? 'Dữ liệu đã cũ hơn 30 giờ — bấm ⚡ Cập nhật dữ liệu' : ''; } }
   $('#syncInfo').innerHTML = at && META.at ? `Đồng bộ lúc <b>${p2(at.getUTCHours())}:${p2(at.getUTCMinutes())} ${p2(at.getUTCDate())}/${p2(at.getUTCMonth() + 1)}/${at.getUTCFullYear()}</b>` : 'Chưa có dữ liệu đồng bộ';
   S.cmp = store.get('lf-cmp') || 'prev';
   Object.assign(S, { sku: '', region: '', carrier: '', hour: null, prov: '', q: '', status: '', page: 0 });

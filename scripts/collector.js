@@ -168,6 +168,9 @@ window.LG = (() => {
           deal: it.some(i => i.bundle_deal_id) ? 'combo' : it.some(i => i.add_on_deal_id) ? 'addon' : '', ...shipInfo(d),
           // từng dòng sản phẩm: [sku, sl, giá, item_id, model_id, cờ] — cờ: b = combo, a = hàng mua kèm, v = SKU ảo (bộ nhiều sản phẩm)
           items: it.map(i => [(i.item_model || {}).sku || (i.product || {}).sku || '', i.amount, Number(i.order_price), i.item_id, i.model_id, (i.bundle_deal_id ? 'b' : '') + (i.is_add_on_sub_item || i.add_on_deal_id ? 'a' : '') + (i.is_virtual_sku ? 'v' : '')]) });
+        // vận chuyển: thời điểm ĐVVC lấy hàng thành công (actual_pickup_time), giao thành công, và khung giờ hẹn lấy
+        try { const L = (((await j('/api/v3/order/get_forder_logistics?order_id=' + id)).data || {}).list || [])[0]; const r = S.rows[S.rows.length - 1];
+          if (L) { r.tp = L.actual_pickup_time || 0; if (L.actual_deliver_time) r.td = L.actual_deliver_time; r.slot = [L.pickup_time || 0, L.pickup_timeslot || '']; } } catch (e) {}
       }
       try { const si = await (await fetch('/api/selleraccount/shop_info/', { credentials: 'include' })).json(); S.shopName = (si.data && (si.data.name || si.data.shop_name)) || ''; } catch (e) {}
       S.phase = 'products';
@@ -232,7 +235,7 @@ window.LG = (() => {
     status() { return JSON.stringify({ phase: S.phase, orders: S.rows.length, ads: S.ads.length, fees: S.feeDone + '/' + S.feeTotal, err: S.err, promoErr: S.promoErr || null }); },
     // [sn,t,st,status,qty,value,paid,model,price,province,carrier,fx,sv,pi,tx,voucherShop,voucherShopee,income,sku,return,itemId,ward,shipBuyer,shipFee,shipSubsidy,final,surcharge,deal,shipChannel,express,pickupTime,deliveredTime]
     // chỉ trả về đơn trong cửa sổ đọc phí hoặc chưa ở trạng thái cuối, đơn cũ đã chốt được giữ nguyên khi merge
-    chunk(i) { return S.rows.filter(r => S.all || r.t >= S.feeCut || !/^(Đã giao|Đã hủy|Hoàn thành)$/.test(r.s)).slice(i * 5, i * 5 + 5).map(r => JSON.stringify([r.sn, r.t, r.st, r.s, r.q, r.v, r.paid, r.m, r.p, r.prov, r.car, N(r.fx), N(r.sv), N(r.pi), N(r.tx), N(r.sh), N(r.pv), N(r.inc), r.sku, r.ret, r.iid, r.ward, N(r.sb), N(r.sf), N(r.ss), N(r.fin), N(r.surcharge), r.deal || '', r.chan || '', r.exp ? 1 : 0, N(r.tp), N(r.td), r.items || []])).join('\n'); },
+    chunk(i) { return S.rows.filter(r => S.all || r.t >= S.feeCut || !/^(Đã giao|Đã hủy|Hoàn thành)$/.test(r.s)).slice(i * 5, i * 5 + 5).map(r => JSON.stringify([r.sn, r.t, r.st, r.s, r.q, r.v, r.paid, r.m, r.p, r.prov, r.car, N(r.fx), N(r.sv), N(r.pi), N(r.tx), N(r.sh), N(r.pv), N(r.inc), r.sku, r.ret, r.iid, r.ward, N(r.sb), N(r.sf), N(r.ss), N(r.fin), N(r.surcharge), r.deal || '', r.chan || '', r.exp ? 1 : 0, N(r.tp), N(r.td), r.items || [], r.slot || null])).join('\n'); },
     promo(all) { const c = all ? 0 : S.feeCut - 9 * 86400, P = S.promo; return JSON.stringify({ fs: P.fs.filter(f => f[1] + f[2] >= c), disc: P.disc.filter(d => d[4] >= c), vch: P.vch.filter(v => v[4] >= c), kpi: P.kpi }); },
     // một gói JSON duy nhất cho merge, cắt thành từng phần 900 ký tự để đọc qua javascript_tool (ghép lại theo thứ tự là ra collected.json)
     vlOnly(from = '2023-07') { S.phase = 'vl'; (async () => { try { await vlMonths(from); await videoLive(Math.ceil((Date.now() / 1000 - Date.UTC(2023, 6, 1) / 1000) / 86400)); S.phase = 'vl-done'; } catch (e) { S.err = String(e); S.phase = 'error'; } })(); return 'started'; },

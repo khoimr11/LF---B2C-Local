@@ -627,3 +627,6 @@ td.up { color: var(--c-good); font-weight: 600; }
 .dm-hours { margin-bottom: 18px; }
 @media (max-width: 700px) { .demo .dm-grid { grid-template-columns: 1fr; } }
 .color-top { margin-bottom: 14px; }
+.chip-live.stale i { background: var(--c-ads); box-shadow: 0 0 0 3px rgba(238,154,92,.2); }
+.chip-live.stale { color: var(--c-ads); }
+#updBtn { text-decoration: none; display: inline-flex; align-items: center; }
