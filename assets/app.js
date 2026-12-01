@@ -534,7 +534,7 @@ function renderTarget() {
     `<div><b>${full(R.units)}${tgtU ? ' / ' + full(tgtU) : ''} ${UW}</b><span>${tgtU ? 'Đã bán / kế hoạch' : 'Đã bán'}${live && hasPlan ? ` · tiến độ đến hôm nay ${full(Math.round(puToDate))} ${UW}` : ''}</span></div>`,
     `<div><b>${short(R.nmv)} ₫</b><span>Net GMV${tgt ? ' · ' + pct(rate, 0) + ' của ' + short(tgt) + ' ₫' : ''}</span></div>`,
     live && !fut ? `<div><b>${full(Math.round(projU))} ${UW} · ${short(proj)} ₫</b><span>Dự phóng cuối kỳ${tgtU ? ' · ' + pct(projU / tgtU, 0) + ' kế hoạch' : ''}</span></div>`
-      : `<div><b class="${tgtU && R.units < tgtU ? 'bad' : 'good'}">${tgtU ? (R.units >= tgtU ? '+' : '−') + full(Math.abs(tgtU - R.units)) + ' ${UW}' : '—'}</b><span>${tgtU ? (R.units >= tgtU ? 'Vượt kế hoạch' : 'Thiếu so với kế hoạch') : 'Chênh lệch kế hoạch'}</span></div>`,
+      : `<div><b class="${tgtU && R.units < tgtU ? 'bad' : 'good'}">${tgtU ? (R.units >= tgtU ? '+' : '−') + full(Math.abs(tgtU - R.units)) + ' ' + UW : '—'}</b><span>${tgtU ? (R.units >= tgtU ? 'Vượt kế hoạch' : 'Thiếu so với kế hoạch') : 'Chênh lệch kế hoạch'}</span></div>`,
     `<div><b class="${SHOP === 'lf' && R.units && netU < PLAN.netUnit ? 'bad' : ''}">${R.units ? short(netU) + ' ₫' : '—'}</b><span>Thực về/${UW} (sau phí sàn, voucher, Ads)${SHOP === 'lf' ? ' · KH ' + short(PLAN.netUnit) + ' ₫' : ''}</span></div>`,
     tgtU && live ? `<div><b>${full(Math.max(0, Math.ceil((tgtU - R.units) / Math.max(1, b - t + 1))))} ${UW}/ngày</b><span>Cần bán mỗi ngày còn lại đến ${dmy(b)} (${b - t + 1} ngày, gồm hôm nay)</span></div>` : ''
   ];
