@@ -292,7 +292,7 @@ function agg(a, b) {
     a, b, days: b - a + 1, os, ok, ads, A, nmv, gmv: sum(os, o => o.v), units, orders: ok.length, aov: ok.length ? nmv / ok.length : 0, asp: units ? nmv / units : 0,
     fx: sum(ok, o => o.fx), sv: sum(ok, o => o.sv), tx: sum(ok, o => o.tx), pi: sum(ok, o => o.pi), af: sum(ok, o => o.af), affN: ok.filter(o => o.af > 0).length, fee, sh, pv: sum(ok, o => o.pv), promo: sum(ok, o => o.promo),
     prodNet: sum(ok, o => o.prodNet), shipNet: sum(ok, o => o.shipNet), income: sum(ok, o => o.income),
-    mkt, net: nmv - fee - mkt, adsUnits, organicUnits: Math.max(0, units - adsUnits),
+    mkt, net: nmv - fee - mkt, cogs: COGS_UNIT[SHOP] ? units * COGS_UNIT[SHOP] : null, gp: COGS_UNIT[SHOP] ? nmv - fee - mkt - units * COGS_UNIT[SHOP] : null, adsUnits, organicUnits: Math.max(0, units - adsUnits),
     cxN: os.filter(o => o.cx).length, retN: ok.filter(o => o.ret).length, totalN: os.length,
     waitN: ok.filter(o => o.cls === 'wait').length, shipN: ok.filter(o => o.cls === 'ship').length, doneN: ok.filter(o => o.cls === 'ok').length,
     multiN: ok.filter(o => o.q >= 2).length,
@@ -437,7 +437,7 @@ function seriesBy(f) { const out = Array(C.days).fill(0); C.ok.forEach(o => { co
 function renderBiz() {
   const vv = v => { const t = short(v); const m = t.match(/^(.*?)( tr| tỷ|k)?$/); return `${m[1]}<small>${m[2] || ''} ₫</small>`; };
   const K = [
-    { l: 'NMV thực nhận', v: C.net, d: P && delta(C.net, P.net), f: `${pct(C.net / C.nmv)} NMV sau phí sàn, voucher shop, Ads LF nạp`, cls: 'lead', sp: seriesBy(o => o.prodNet), c: SHOP === 'nikon' ? '#111111' : '#ffffff', tip: [['NMV', money(C.nmv)], ['− Phí sàn', money(C.fee)], ['− Voucher shop', money(C.sh)], ['− Ads LF nạp', money(C.A.paid)], ['= NMV thực nhận', money(C.net)]] },
+    { l: 'NMV thực nhận', v: C.net, d: P && delta(C.net, P.net), f: `${pct(C.net / C.nmv)} NMV sau phí sàn, voucher shop, Ads LF nạp`, cls: 'lead', sp: seriesBy(o => o.prodNet), c: SHOP === 'nikon' ? '#111111' : '#ffffff', tip: [['NMV', money(C.nmv)], ['− Phí sàn', money(C.fee)], ['− Voucher shop', money(C.sh)], ['− Ads LF nạp', money(C.A.paid)], ['= NMV thực nhận', money(C.net)], ...(C.cogs != null ? [['− Giá vốn (' + short(COGS_UNIT[SHOP]) + ' × ' + C.units + ')', money(C.cogs)], ['= Lợi nhuận gộp', money(C.gp) + ' · ' + pct(C.gp / (C.nmv || 1))]] : [])] },
     { l: 'NMV', v: C.nmv, d: P && delta(C.nmv, P.nmv), f: `${C.orders} đơn · ${C.units} sản phẩm · AOV ${short(C.aov)} ₫`, sp: seriesBy(o => o.v), c: 'var(--c-brand)', tip: [['NMV', money(C.nmv)], ['GMV (gồm hủy)', money(C.gmv)], ['Đơn hợp lệ', C.orders], ['Sản phẩm', C.units]] },
     { l: 'Phí sàn Shopee', v: C.fee, d: P && delta(C.fee, P.fee, true), f: `${pct(C.take)} NMV`, sp: seriesBy(o => o.fee), c: 'var(--c-ads)', tip: [['Phí cố định', money(C.fx)], ['Phí dịch vụ', money(C.sv)], ['Phí xử lý GD', money(C.tx)], ['PiShip', money(C.pi)], C.af ? ['Hoa hồng Affiliate', money(C.af)] : null, ['Tổng', money(C.fee) + ' · ' + pct(C.take)]].filter(Boolean) },
     { l: 'Thực thu / sản phẩm', v: C.unitNet, d: P && delta(C.unitNet, P.unitNet), f: `Giá bán TB ${short(C.asp)} ₫ · giữ lại ${pct(C.prodNet / C.nmv)}`, sp: seriesBy(o => o.prodNet), c: 'var(--c-blue)', tip: [['Giá bán TB/sp', money(C.asp)], ['Voucher shop TB/sp', money(C.units ? C.sh / C.units : 0)], ['Phí sàn TB/sp', money(C.units ? C.fee / C.units : 0)], ['Thực thu TB/sp', money(C.unitNet)]] }
@@ -452,15 +452,16 @@ function renderWaterfall() {
     { l: 'NMV', v: C.nmv, kind: 'base', note: 'Giá shop bán × số lượng' },
     { l: 'Phí cố định', v: -C.fx, kind: 'fee' }, { l: 'Phí dịch vụ', v: -C.sv, kind: 'fee' }, { l: 'Phí xử lý giao dịch', v: -C.tx, kind: 'fee' }, { l: 'Phí dịch vụ PiShip', v: -C.pi, kind: 'fee' }, ...(C.af ? [{ l: 'Hoa hồng Affiliate', v: -C.af, kind: 'fee', note: C.affN + ' đơn qua Tiếp thị liên kết' }] : []),
     { l: 'Voucher shop', v: -C.sh, kind: 'promo' }, { l: 'Ads LF nạp tiền', v: -C.A.paid, kind: 'ads', note: C.A.free ? `Không gồm ${short(C.A.free)} ₫ Ads Shopee tặng` : '' },
-    { l: 'NMV thực nhận', v: C.net, kind: 'total' }
+    { l: 'NMV thực nhận', v: C.net, kind: 'total' },
+    ...(C.cogs != null ? [{ l: 'Giá vốn (COGS)', v: -C.cogs, kind: 'cogs', note: `${short(COGS_UNIT[SHOP])} ₫ × ${C.units} sản phẩm` }, { l: 'Lợi nhuận gộp', v: C.gp, kind: 'total gp', note: `${pct(C.gp / (C.nmv || 1))} NMV · ${short(C.gp / (C.units || 1))} ₫/sản phẩm · chưa trừ thuế khoán, commission` }] : [])
   ];
   let run = C.nmv;
   $('#waterfall').innerHTML = `<div class="wf">` + steps.map((st, i) => {
-    let a, b; if (st.kind === 'base' || st.kind === 'total') { a = 0; b = st.v; } else { b = run; a = run + st.v; run = a; }
+    let a, b; if (st.kind === 'base' || st.kind.startsWith('total')) { a = Math.min(0, st.v); b = Math.max(0, st.v); } else { b = run; a = run + st.v; run = a; }
     const L = Math.max(0, a / n * 100), Wd = Math.max(st.v ? .6 : 0, Math.abs(b - a) / n * 100);
     return `<div class="wf-r ${st.kind}" data-tip="${i}"><div class="wf-l">${st.l}${st.note ? `<span>${esc(st.note)}</span>` : ''}</div>
       <div class="wf-track"><b style="left:${L.toFixed(2)}%;width:${Wd.toFixed(2)}%"></b></div>
-      <div class="wf-v">${st.kind === 'base' || st.kind === 'total' ? '' : '−'}${full(Math.abs(st.v))} ₫<span>${pct(Math.abs(st.v) / n)}</span></div></div>`;
+      <div class="wf-v">${st.kind === 'base' || st.kind.startsWith('total') ? (st.v < 0 ? '−' : '') : '−'}${full(Math.abs(st.v))} ₫<span>${pct(Math.abs(st.v) / n)}</span></div></div>`;
   }).join('') + '</div>';
   bindTips($('#waterfall'), i => { const st = steps[+i]; return `<b>${st.l}</b>${tipRows([['Số tiền', money(Math.abs(st.v))], ['% NMV', pct(Math.abs(st.v) / n, 2)], st.note ? ['Ghi chú', esc(st.note)] : null])}`; }, '.wf-r');
   const chk = C.reconChecked;
@@ -556,19 +557,22 @@ const KPI_PLAN = {
   pi: [479940, 1515600, 2803860, 1682316, 2020800, 2424960, 2712924],
   ads: [1197000, 3780000, 6993000, 4195800, 5040000, 6048000, 6766200]
 };
+const COGS_UNIT = { lf: 185000 }; // giá vốn 1 sản phẩm theo shop
 const KPI_LIST = 700000, KPI_TAX = 20000000, KPI_COM = 0.03;
 let KPI_SEL = null;
 function kpiPlan(i) { // i = index tháng, hoặc 'all'
   const ix = i === 'all' ? KPI_M.map((_, j) => j) : [i], g = k => ix.reduce((s, j) => s + KPI_PLAN[k][j], 0);
   const u = g('units'), nmv = u * PLAN.floor, fee = g('fx') + g('tx') + g('sv') + g('aff') + g('pi'), ads = g('ads'), tax = KPI_TAX * ix.length;
   const netRev = nmv - fee - ads, com = Math.round(netRev * KPI_COM);
-  return { u, gmv: u * KPI_LIST, nmv, fx: g('fx'), tx: g('tx'), sv: g('sv'), aff: g('aff'), pi: g('pi'), fee, ads, sh: 0, feeAds: fee + ads, tax, netRev, com, profit: netRev - com - tax };
+  const cogs = u * COGS_UNIT.lf;
+  return { cogs, profitC: netRev - com - tax - cogs, u, gmv: u * KPI_LIST, nmv, fx: g('fx'), tx: g('tx'), sv: g('sv'), aff: g('aff'), pi: g('pi'), fee, ads, sh: 0, feeAds: fee + ads, tax, netRev, com, profit: netRev - com - tax };
 }
 function kpiActual(a, b) {
   const R = agg(a, b), gmv = sum(R.ok, o => ((LIST[o.sku] || {}).list || KPI_LIST) * o.q), ads = R.A.paid;
   const netRev = R.nmv - R.fee - R.sh - ads, com = Math.round(netRev * KPI_COM), months = new Set(); for (let k = a; k <= b; k += 28) months.add(monthKey(k)); months.add(monthKey(b));
   const tax = KPI_TAX * months.size;
-  return { u: R.units, gmv, nmv: R.nmv, fx: R.fx, tx: R.tx, sv: R.sv, aff: R.af, pi: R.pi, fee: R.fee, ads, sh: R.sh, feeAds: R.fee + R.sh + ads, tax, netRev, com, profit: netRev - com - tax, orders: R.orders };
+  const cogs = R.units * COGS_UNIT.lf;
+  return { cogs, profitC: netRev - com - tax - cogs, u: R.units, gmv, nmv: R.nmv, fx: R.fx, tx: R.tx, sv: R.sv, aff: R.af, pi: R.pi, fee: R.fee, ads, sh: R.sh, feeAds: R.fee + R.sh + ads, tax, netRev, com, profit: netRev - com - tax, orders: R.orders };
 }
 function kpiCharts(i, all, t) {
   const ms = KPI_M.map(m => isoToKey(m + '-01')), act = ms.map((a, j) => t >= a ? kpiActual(a, Math.min(monthEnd(monthKey(a)), t)) : null);
@@ -608,17 +612,17 @@ function renderKpi() {
     ['Hoa hồng Affiliate (10%)', 'aff', 'm', 'dn', 's'], ['Phí hạ tầng / PiShip', 'pi', 'm', 'dn', 's'], ['Tổng chi phí sàn', 'fee', 'm', 'dn', 'b'],
     ['Voucher shop', 'sh', 'm', 'dn', 's'], ['Chi phí quảng cáo (LF nạp)', 'ads', 'm', 'dn', 's'], ['Tổng chi phí sàn & Ads', 'feeAds', 'm', 'dn', 'b'],
     ['Thuế khoán', 'tax', 'm', 'dn', 's'], ['Doanh thu thuần thực về (Net Revenue)', 'netRev', 'm', 'up', 'hl'], ['Commission (3%)', 'com', 'm', 'dn', 's'],
-    ['Profit (chưa gồm COGS)', 'profit', 'm', 'up', 'hl2']
+    ['Profit (chưa gồm COGS)', 'profit', 'm', 'up', 'hl'], ['Giá vốn hàng bán (COGS 185k/kệ)', 'cogs', 'm', 'dn', 's'], ['Lợi nhuận sau COGS', 'profitC', 'm', 'up', 'hl2']
   ];
   const fmt = (v, k) => v == null ? '<span class="muted">chưa có</span>' : k === 'n' ? full(v) : full(v);
   const proj = (k, v) => v == null ? null : (k === 'tax' ? v : k === 'com' ? null : v * f);
-  let projNet = A_ ? (A_.netRev) * f : 0; const projProfit = A_ ? projNet - projNet * KPI_COM - A_.tax : 0;
+  let projNet = A_ ? (A_.netRev) * f : 0; const projProfit = A_ ? projNet - projNet * KPI_COM - A_.tax : 0, projProfitC = A_ ? projProfit - A_.cogs * f : 0;
   const body = rows.map(([l, k, ty, dir, cls]) => {
     const pv = P_[k], av = A_ ? A_[k] : null; let pj = A_ ? proj(k, av) : null;
-    if (k === 'com' && A_) pj = Math.round(projNet * KPI_COM); if (k === 'profit' && A_) pj = projProfit; if (k === 'netRev' && A_) pj = projNet;
+    if (k === 'com' && A_) pj = Math.round(projNet * KPI_COM); if (k === 'profit' && A_) pj = projProfit; if (k === 'profitC' && A_) pj = projProfitC; if (k === 'netRev' && A_) pj = projNet;
     const cmp = live ? pj : av, r = pv && cmp != null ? cmp / pv : null;
-    const good = r == null ? '' : (dir === 'up' ? r >= 1 : r <= 1) ? 'good' : 'bad';
-    const rTxt = r == null || !pv ? '–' : (k === 'profit' && pv < 0) ? (cmp >= pv ? '<span class="good">tốt hơn</span>' : '<span class="bad">kém hơn</span>') : `<span class="${good}">${pct(r, 0)}</span>`;
+    const good = r == null || k === 'cogs' ? '' : (dir === 'up' ? r >= 1 : r <= 1) ? 'good' : 'bad';
+    const rTxt = r == null || !pv ? '–' : ((k === 'profit' || k === 'profitC') && pv < 0) ? (cmp >= pv ? '<span class="good">tốt hơn</span>' : '<span class="bad">kém hơn</span>') : `<span class="${good}">${pct(r, 0)}</span>`;
     return `<tr class="${cls || ''}"><td>${l}</td><td class="r">${fmt(pv, ty)}</td><td class="r">${A_ ? fmt(av, ty) : '–'}</td>${live ? `<td class="r">${pj == null ? '–' : fmt(Math.round(pj), ty)}</td>` : ''}<td class="r">${rTxt}</td></tr>`;
   }).join('');
   const ratio = A_ && A_.nmv ? A_.netRev / A_.nmv : null, unitNet = A_ && A_.u ? A_.netRev / A_.u : null;
@@ -628,11 +632,11 @@ function renderKpi() {
     <div class="kpi-mini"><div><b>${A_ ? full(A_.u) : 0} / ${full(P_.u)}</b><span>Kệ thực tế / kế hoạch</span></div>
       <div><b>${unitNet != null ? short(unitNet) + ' ₫' : '—'}</b><span>Thực về TB/kệ · KH ${short(PLAN.netUnit)} ₫</span></div>
       <div><b>${ratio != null ? pct(ratio) : '—'}</b><span>Biên thực thu / Net GMV · KH 60,02%</span></div>
-      <div><b class="${A_ && (live ? projProfit : A_.profit) >= P_.profit ? 'good' : 'bad'}">${A_ ? short(live ? projProfit : A_.profit) + ' ₫' : '—'}</b><span>${live ? 'Profit dự phóng' : 'Profit thực tế'} · KH ${short(P_.profit)} ₫</span></div></div>
+      <div><b class="${A_ && (live ? projProfitC : A_.profitC) >= P_.profitC ? 'good' : 'bad'}">${A_ ? short(live ? projProfitC : A_.profitC) + ' ₫' : '—'}</b><span>${live ? 'Lợi nhuận sau COGS dự phóng' : 'Lợi nhuận sau COGS'} · KH ${short(P_.profitC)} ₫ · trước COGS ${A_ ? short(live ? projProfit : A_.profit) : '—'} ₫</span></div></div>
     <div class="cards-2 kpi-charts"><div><h4>Cả kỳ kế hoạch · theo tháng</h4><div class="chart" id="kpiAllChart"></div><div class="legend"><span><i class="lg-bar" style="--c:var(--fill-3, #c9c9c9)"></i>Kệ kế hoạch</span><span><i class="lg-bar" style="--c:var(--c-brand)"></i>Kệ thực tế</span><span><i class="lg-line lg-dash" style="--c:var(--label-2)"></i>Net Revenue KH</span><span><i class="lg-line" style="--c:var(--c-blue)"></i>Net Revenue thực tế (₫, trục phải)</span></div></div>
       <div><h4 id="kpiOneTitle"></h4><div class="chart" id="kpiOneChart"></div><div class="legend"><span><i class="lg-bar" style="--c:var(--c-brand)"></i>Kệ bán</span><span><i class="lg-line lg-dash" style="--c:var(--label-2)"></i>Lũy kế kế hoạch</span><span><i class="lg-line" style="--c:var(--c-blue)"></i>Lũy kế thực tế (trục phải)</span></div></div></div>
     <div class="tbl-scroll"><table class="kpitable"><thead><tr><th>Hạng mục</th><th class="r">Kế hoạch</th><th class="r">Thực tế</th>${live ? '<th class="r">Dự phóng</th>' : ''}<th class="r">% đạt</th></tr></thead><tbody>${body}</tbody></table></div>
-    <p class="card-sub" style="margin-top:10px">Thực tế: Phí dịch vụ Shopee gộp gói Voucher Xtra; hoa hồng Affiliate lấy theo từng đơn từ Shopee. Ads tính phần LF nạp (không gồm Ads Shopee tặng). Net Revenue thực tế đã trừ thêm voucher shop. Thuế khoán 20 tr/tháng.</p>`;
+    <p class="card-sub" style="margin-top:10px">Thực tế: Phí dịch vụ Shopee gộp gói Voucher Xtra; hoa hồng Affiliate lấy theo từng đơn từ Shopee. Ads tính phần LF nạp (không gồm Ads Shopee tặng). Net Revenue thực tế đã trừ thêm voucher shop. Thuế khoán 20 tr/tháng. Giá vốn 185.000 ₫/kệ × số kệ bán.</p>`;
   kpiCharts(i, all, t);
   $('#kpiSel').addEventListener('change', e => { KPI_SEL = e.target.value === 'all' ? 'all' : +e.target.value; renderKpi(); });
 }
