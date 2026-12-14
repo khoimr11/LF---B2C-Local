@@ -21,20 +21,7 @@
   if (window.opener && !window.opener.closed) { try { window.opener.postMessage({ type: 'lfsync-ping' }, ORIGIN); } catch (e) {} for (let i = 0; i < 8 && !pong; i++) await sleep(100); if (pong) target = window.opener; }
   if (!target) { target = window.open(BASE + 'sync.html?auto=1', 'lfsync-auto'); if (!target) { say('Trình duyệt chặn cửa sổ mới. Cho phép popup cho trang này rồi bấm lại.', true); return; } }
 
-  if (TIKTOK) {
-    try {
-      say('TikTok Shop: đang tải bộ lấy dữ liệu…');
-      (0, eval)(await (await fetch('https://raw.githubusercontent.com/khoimr11/LF---B2C-Local/main/scripts/tiktok.js?t=' + Date.now())).text());
-      const pack = await window.TT.run(m => say('TikTok Shop\n' + m + '\nĐừng đóng tab này và tab "LF Sync".'));
-      if (!/nikon/i.test(pack.shopName)) { say('Shop TikTok "' + pack.shopName + '" không thuộc dashboard này.', true); return; }
-      if (target.closed) throw new Error('Tab LF Sync đã bị đóng — bấm lại bookmark.');
-      say('TikTok Shop: ' + pack.shopName + '\nĐã lấy ' + pack.ttOrders.length + ' đơn. Đang mã hoá và đẩy lên dashboard…');
-      target.postMessage({ type: 'lfsync-pack', auto: true, json: JSON.stringify(pack) }, ORIGIN);
-      setTimeout(() => { if (!window.__lfDone) say('Đã gửi dữ liệu nhưng chưa thấy LF Sync trả lời. Xem tab "LF Sync".', true); }, 90000);
-    } catch (e) { say('Lỗi: ' + (e.message || e), true); }
-    return;
-    function done(r) { window.__lfDone = 1; if (!r.ok) { say('Không đẩy được: ' + r.msg, true); return; } const o = r.out; say('✅ Xong (Nikon · TikTok Shop)\n' + o.added + ' đơn mới · ' + o.updated + ' đơn cập nhật · tổng ' + o.orders + ' đơn TikTok\ncommit ' + o.commit + '\nMở dashboard và tải lại trang để xem.'); }
-  }
+  if (TIKTOK) { say('TikTok Shop không cho chạy dấu trang (chính sách bảo mật của TikTok).\nMở trang LF Sync → bấm "Mở TikTok Shop (Nikon)" → "Sao chép mã TikTok" → dán vào Console (F12) của tab TikTok.', true); return; }
   try {
     // 2. Shop nào đang đăng nhập
     const c = (document.cookie.match(/SPC_CDS=([^;]+)/) || [])[1];
