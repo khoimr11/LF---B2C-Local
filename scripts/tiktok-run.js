@@ -35,12 +35,15 @@ window.TT = (() => {
       const settled = fund && fund.settled_amount ? num(fund.settled_amount) : 0, toSettle = fund && fund.to_settle_amount ? num(fund.to_settle_amount) : 0;
       const fin = settled > 0 && toSettle === 0 ? 1 : 0;
       const items = sku.map(s => [s.seller_sku_name || '', s.quantity || 0, num(s.sku_unit_price), s.product_id || null, s.sku_id || null, '']);
-      const v = sku.reduce((a, s) => a + num(s.sku_total_price), 0), q = sku.reduce((a, s) => a + (s.quantity || 0), 0);
+      // NMV = giá shop bán sau giảm giá của shop (sub_total); sku_total_price đã trừ cả voucher TikTok nên quy đổi theo tỷ lệ
+      const raw = sku.reduce((a, s) => a + num(s.sku_total_price), 0), subT = num(P.sub_total) || raw, k = raw ? subT / raw : 1;
+      const v = Math.round(subT), q = sku.reduce((a, s) => a + (s.quantity || 0), 0), pv = Math.max(0, Math.round(subT - num(P.grand_total)));
+      items.forEach(it => { it[2] = Math.round(it[2] * k); });
       const car = (D.shipment_provider_info || {}).name || '';
       // cùng định dạng hàng như đơn Shopee (xem app.js prepare); [35] = nền tảng, [36] = thu nhập ước tính TikTok
       rows.push([String(o.main_order_id), T.create_time, (o.order_status_module || [])[0] ? o.order_status_module[0].main_order_status : null, st, q, v, num(P.grand_total),
-        sku.map(s => s.sku_name || '').join('/'), sku[0] ? num(sku[0].sku_unit_price) : 0, '', CAR[car] || car || null,
-        null, null, null, null, 0, null, fin ? settled : null, sku.map(s => s.seller_sku_name || '').join('/'), 0, sku[0] ? sku[0].product_id : null, '',
+        sku.map(s => s.sku_name || '').join('/'), items[0] ? items[0][2] : 0, '', CAR[car] || car || null,
+        null, null, null, null, 0, pv, fin ? settled : null, sku.map(s => s.seller_sku_name || '').join('/'), 0, sku[0] ? sku[0].product_id : null, '',
         null, null, null, fin, fin ? Math.max(0, v - settled) : null, '', (D.logistics_service_info || {}).logistics_service_name || '', 0, null, null, items, null, null, 'tiktok', toSettle || settled || null]);
       onProgress('Đơn TikTok: đã đọc ' + (i + 1) + ' / ' + all.length);
     }
