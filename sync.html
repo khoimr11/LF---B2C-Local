@@ -24,7 +24,7 @@ button.ghost{background:transparent;color:var(--fg2);border:1px solid var(--sep)
 <body>
 <main>
   <h1>Đồng bộ dữ liệu</h1>
-  <p class="sub">Trang đồng bộ dữ liệu cho dashboard Living Furniture và Nikon Việt Nam. Mã và khóa chỉ lưu trong trình duyệt này.</p>
+  <p class="sub">Trang đồng bộ dữ liệu cho dashboard Living Furniture và Nikon Việt Nam (Shopee + TikTok Shop). Mã và khóa chỉ lưu trong trình duyệt này.</p>
   <section class="card">
     <div class="st"><span class="dot" id="dKey"></span><span id="sKey">Chưa có khóa dữ liệu</span></div>
     <div class="st"><span class="dot" id="dTok"></span><span id="sTok">Chưa có mã GitHub</span></div>
@@ -40,9 +40,9 @@ button.ghost{background:transparent;color:var(--fg2);border:1px solid var(--sep)
     <label>Fine-grained token (chỉ repo LF---B2C-Local, quyền Contents: Read and write)<input id="tok" type="password" autocomplete="off" required placeholder="github_pat_…"></label>
     <button>Kiểm tra và lưu mã</button>
   </form>
-  <section class="card"><h2>Lấy dữ liệu</h2><p class="note">Bấm để mở Kênh Người Bán trong cửa sổ mới; dữ liệu sẽ được gửi thẳng về trang này rồi đẩy lên dashboard.</p><button type="button" id="openShop">Mở Kênh Người Bán Shopee</button></section>
+  <section class="card"><h2>Lấy dữ liệu</h2><p class="note">Bấm để mở Kênh Người Bán trong cửa sổ mới; dữ liệu sẽ được gửi thẳng về trang này rồi đẩy lên dashboard.</p><button type="button" id="openShop">Mở Kênh Người Bán Shopee</button> <button type="button" id="openTT" style="margin-top:8px">Mở TikTok Shop (Nikon)</button></section>
   <section class="card"><h2>Cập nhật 1 chạm (không cần tác vụ tự động)</h2>
-    <p class="note">Kéo nút dưới đây lên <b>thanh dấu trang</b> (bookmark bar) của Chrome, làm một lần cho mỗi profile. Muốn cập nhật thì mở Kênh Người Bán Shopee của shop rồi bấm dấu trang đó. Nó tự nhận shop, lấy dữ liệu và đẩy lên dashboard (LF khoảng 1–5 phút, Nikon có thể lâu hơn).</p>
+    <p class="note">Kéo nút dưới đây lên <b>thanh dấu trang</b> (bookmark bar) của Chrome, làm một lần cho mỗi profile. Muốn cập nhật thì mở Kênh Người Bán Shopee của shop (hoặc TikTok Shop của Nikon) rồi bấm dấu trang đó. Nó tự nhận shop, lấy dữ liệu và đẩy lên dashboard (LF khoảng 1–5 phút, Nikon có thể lâu hơn).</p>
     <a id="bm" style="display:inline-block;padding:10px 14px;border-radius:10px;background:#9a7fd0;color:#fff;font-weight:600;text-decoration:none;cursor:grab;width:max-content" href="javascript:(()=>{fetch('https://raw.githubusercontent.com/khoimr11/LF---B2C-Local/main/scripts/autorun.js?t='+Date.now()).then(r=>r.text()).then(t=>(0,eval)(t)).catch(e=>alert('Cập nhật dashboard: '+e))})()">⚡ Cập nhật dashboard</a>
     <p class="note">Không thấy thanh dấu trang thì bấm Ctrl+Shift+B.</p></section>
   <section class="card"><h2>Nhật ký</h2><pre id="log">—</pre><button class="ghost" id="forget" type="button">Xóa khóa và mã khỏi trình duyệt này</button></section>
@@ -76,6 +76,15 @@ async function encrypt(obj, raw, file) {
   return { v: 1, kdf: file.kdf, iter: file.iter, salt: file.salt, iv: b64e(iv), ct: b64e(ct), updated: new Date().toISOString() };
 }
 // same rules as scripts/data-tool.mjs merge
+function mergeTikTok(data, add) {
+  // đơn TikTok Shop để riêng trong data.ttOrders (cùng định dạng hàng như đơn Shopee, [35] = 'tiktok')
+  const by = new Map((data.ttOrders || []).map(r => [r[0], r])); let added = 0, updated = 0;
+  for (const r of add.ttOrders || []) { const old = by.get(r[0]); if (!old) { by.set(r[0], r); added++; continue; }
+    const m = r.slice(); for (let i = 11; i < Math.max(m.length, old.length); i++) if (m[i] === null || m[i] === undefined) m[i] = old[i] ?? null; by.set(r[0], m); updated++; }
+  data.ttOrders = [...by.values()].sort((a, b) => b[1] - a[1]);
+  data.meta = { ...(data.meta || {}), ttAt: Math.floor(Date.now() / 1000) };
+  return { added, updated };
+}
 function merge(data, add) {
   const bySn = new Map(data.orders.map(r => [r[0], r])); let added = 0, updated = 0;
   for (const r of add.orders || []) { const old = bySn.get(r[0]); if (!old) { bySn.set(r[0], r); added++; continue; }
@@ -98,7 +107,7 @@ function merge(data, add) {
 let buf = [], shopWin = null, got = null;
 // nhận gói dữ liệu từ tab Shopee do chính trang này mở (postMessage, chỉ chấp nhận đúng cửa sổ và đúng origin)
 addEventListener('message', async e => {
-  if (e.origin !== 'https://banhang.shopee.vn' || !e.data || !e.source) return;
+  if (!['https://banhang.shopee.vn', 'https://seller-vn.tiktok.com'].includes(e.origin) || !e.data || !e.source) return;
   // chỉ nhận từ tab Shopee do trang này mở, hoặc tab Shopee đã mở trang này (bookmark 1 chạm)
   if (e.source !== shopWin && e.source !== window.opener) return;
   if (e.data.type === 'lfsync-ping') { e.source.postMessage({ type: 'lfsync-pong' }, e.origin); return; }
@@ -127,16 +136,17 @@ window.LFSYNC = {
     // Chặn đẩy nhầm shop: gói phải đúng tên shop (nếu có), và đơn trong gói phải trùng một phần với dữ liệu đang có
     const SHOP_RE = { lf: /living/i, nikon: /nikon/i };
     if (add.shopName && SHOP_RE[shop] && !SHOP_RE[shop].test(add.shopName)) throw new Error('Gói dữ liệu là của shop "' + add.shopName + '", không phải ' + shop + ' — dừng để không ghi nhầm');
-    if ((add.orders || []).length >= 5 && (data.orders || []).length >= 20) { const have = new Set(data.orders.map(r => r[0])); if (!add.orders.some(r => have.has(r[0]))) throw new Error('Không có đơn nào trùng với dữ liệu ' + shop + ' hiện có — có thể tab Shopee đang đăng nhập shop khác; dừng để không ghi nhầm'); }
-    const res = merge(data, add);
+    const TT = add.platform === 'tiktok'; if (TT && shop !== 'nikon') throw new Error('Đơn TikTok Shop hiện chỉ dùng cho dashboard Nikon');
+    if (!TT && (add.orders || []).length >= 5 && (data.orders || []).length >= 20) { const have = new Set(data.orders.map(r => r[0])); if (!add.orders.some(r => have.has(r[0]))) throw new Error('Không có đơn nào trùng với dữ liệu ' + shop + ' hiện có — có thể tab Shopee đang đăng nhập shop khác; dừng để không ghi nhầm'); }
+    const res = TT ? mergeTikTok(data, add) : merge(data, add);
     const enc = await encrypt(data, raw, file), d = new Date(Date.now() + 7 * 3600e3);
-    const msg = 'data: ' + (shop === 'lf' ? 'Shopee' : shop + ' Shopee') + ' sync ' + d.toISOString().slice(0, 16).replace('T', ' ') + ' GMT+7';
+    const msg = 'data: ' + (shop === 'lf' ? 'Shopee' : shop + (TT ? ' TikTok Shop' : ' Shopee')) + ' sync ' + d.toISOString().slice(0, 16).replace('T', ' ') + ' GMT+7';
     const r = await fetch(api(shop), { method: 'PUT', headers: { ...tokH(), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: msg, content: b64e(new TextEncoder().encode(JSON.stringify(enc))), sha, branch: 'main' }) });
     if (!r.ok) throw new Error('GitHub ghi file lỗi ' + r.status + ' ' + (await r.text()).slice(0, 160));
     const commit = (await r.json()).commit.sha.slice(0, 7);
     const ok = data.orders.filter(o => !/hủy/i.test(o[3])), y = Math.floor((Date.now() / 1000 + 7 * 3600) / 86400) - 1;
     const yNmv = ok.filter(o => Math.floor((o[1] + 7 * 3600) / 86400) === y).reduce((s, o) => s + o[5], 0);
-    buf = []; const out = { commit, ...res, orders: data.orders.length, valid: ok.length, nmvYesterday: yNmv };
+    buf = []; const out = { commit, ...res, orders: TT ? data.ttOrders.length : data.orders.length, valid: ok.length, nmvYesterday: yNmv };
     log('Đã đồng bộ ' + JSON.stringify(out)); return JSON.stringify(out);
   }
 };
@@ -161,6 +171,7 @@ $('#fTok').addEventListener('submit', async e => {
   } catch (x) { log('Mã GitHub không dùng được cho repo ' + REPO + ' (' + x.message + ')'); }
   refresh();
 });
+$('#openTT').addEventListener('click', () => { shopWin = window.open('https://seller-vn.tiktok.com/order?shop_region=VN', 'lftt'); log(shopWin ? 'Đã mở TikTok Shop — bấm dấu trang ⚡ Cập nhật dashboard trong tab đó' : 'Trình duyệt chặn cửa sổ mới'); });
 $('#openShop').addEventListener('click', () => { shopWin = window.open('https://banhang.shopee.vn/portal/sale/order', 'lfshop'); log(shopWin ? 'Đã mở Kênh Người Bán' : 'Trình duyệt chặn cửa sổ mới'); });
 $('#bm').addEventListener('click', e => { e.preventDefault(); alert('Nút này cần KÉO lên thanh dấu trang, không bấm ở đây.\n\n1. Bấm Ctrl+Shift+B để hiện thanh dấu trang.\n2. Giữ chuột vào nút tím, kéo thả lên thanh dấu trang.\n3. Mở Kênh Người Bán Shopee rồi bấm dấu trang vừa tạo.'); });
 $('#forget').addEventListener('click', () => { ls.del('lf-key'); ls.del('lf-key-nikon'); ls.del('lf-gh'); log('Đã xóa khóa và mã'); refresh(); });

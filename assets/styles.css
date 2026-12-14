@@ -632,3 +632,6 @@ td.up { color: var(--c-good); font-weight: 600; }
 #updBtn { text-decoration: none; display: inline-flex; align-items: center; }
 .wf-r.cogs .wf-track b { background: var(--c-indigo); }
 .wf-r.gp .wf-v { color: var(--c-teal); }
+.pf-seg { grid-template-columns: repeat(3, 1fr); }
+.pf-seg[hidden], .f-label[hidden] { display: none; }
+.pf-tag { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; font-size: 10.5px; font-weight: 600; background: color-mix(in srgb, var(--c-indigo) 22%, transparent); color: var(--label); vertical-align: 1px; }

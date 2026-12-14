@@ -75,7 +75,7 @@ async function decryptWith(raw, file) {
 }
 const SHOPS = {
   lf: { file: 'data/data.enc.json', name: 'Living Furniture', sub: 'Shopee · living_furniture', logo: 'assets/logo.png', slug: 'living-furniture' },
-  nikon: { file: 'data/nikon.enc.json', name: 'Nikon Việt Nam', sub: 'Shopee · Nikon', logo: 'assets/nikon.png', slug: 'nikon' }
+  nikon: { file: 'data/nikon.enc.json', name: 'Nikon Việt Nam', sub: 'Shopee · TikTok Shop · Nikon', logo: 'assets/nikon.png', slug: 'nikon' }
 };
 let VIDEOS = [], VIDAT = null, LIVES = [], VDAY = [], LDAY = [], VLM = {};
 let SHOP = 'lf', KEYS = {}, BOUND = false;
@@ -88,7 +88,7 @@ async function fetchEnc(shop = 'lf') {
 /* ================= state & data model ================= */
 let ORDERS = [], ADS = [], PRODUCTS = [], LIST = {}, LEDGER = [], ADSPLIT = {}, REVIEWS = [], META = {}, PROMO = { fs: [], disc: [], vch: [], kpi: [] };
 let WALLET = { paidIn: 0, freeIn: 0, paidUsed: 0, freeUsed: 0, freeBal: 0, paidBal: 0, hasLedger: false };
-const S = { from: 0, to: 0, preset: '30', cmp: 'prev', sku: '', region: '', carrier: '', hour: null, prov: '',
+const S = { from: 0, to: 0, preset: '30', cmp: 'prev', sku: '', region: '', carrier: '', hour: null, prov: '', pf: '',
   grain: null, monthlyMetric: 'nmv', q: '', status: '', sort: 't', dir: -1, page: 0 };
 
 // các nhãn viết riêng cho Living Furniture (Ads "LF nạp", đơn vị "kệ") đổi sang chữ chung khi xem shop khác
@@ -183,22 +183,23 @@ function prepare(d) {
   META = d.meta || {}; PRODUCTS = d.products || [];
   LIST = {}; PRODUCTS.forEach(p => { LIST[p[4]] = { list: p[5], promo: p[6], stock: p[7], model: p[3], name: p[2], item: p[0] }; });
   // row: [sn,t,st,status,qty,value,paid,model,price,province,carrier,fx,sv,pi,tx,voucherShop,voucherShopee,income,sku,return,itemId,ward,shipBuyer,shipFee,shipSubsidy,final,surcharge]
-  ORDERS = (d.orders || []).map(r => {
+  ORDERS = (d.orders || []).concat(d.ttOrders || []).map(r => {
     const o = { sn: r[0], t: r[1], st: r[2], s: r[3] || '', q: r[4] || 0, v: r[5] || 0, paid: r[6] || 0, m: r[7] || '', p: r[8] || 0, prov: r[9] || '', car: r[10] || '',
       fx: r[11] || 0, sv: r[12] || 0, pi: r[13] || 0, tx: r[14] || 0, sh: r[15] || 0, pv: r[16] || 0, inc: r[17], sku: r[18] || '', ret: !!r[19], iid: r[20],
-      ward: r[21] || '', sb: r[22] || 0, sf: r[23] || 0, ss: r[24] || 0, fin: !!r[25], surcharge: r[26], deal: r[27] || '', chan: r[28] || '', exp: r[29] == null ? null : !!r[29], tp: r[30] || null, td: r[31] || null, _items: r[32] || null, slot: r[33] || null, af: r[34] || 0 };
+      ward: r[21] || '', sb: r[22] || 0, sf: r[23] || 0, ss: r[24] || 0, fin: !!r[25], surcharge: r[26], deal: r[27] || '', chan: r[28] || '', exp: r[29] == null ? null : !!r[29], tp: r[30] || null, td: r[31] || null, _items: r[32] || null, slot: r[33] || null, af: r[34] || 0, pf: r[35] || 'shopee', estInc: r[36] || null };
     if (!o.slot) o.tp = null; // tp cũ (trước khi lấy từ logistics) là giờ hẹn lấy, không phải giờ lấy thật
     o.day = dayKey(o.t); o.hour = Math.floor(((o.t + TZ) % DAY) / 3600); o.wd = keyToDate(o.day).getUTCDay();
     o.region = regionOf(o.prov); o.cx = /hủy/i.test(o.s) || o.st === 5;
-    o.cls = o.cx ? 'cx' : /trả hàng|hoàn tiền/i.test(o.s) ? 'cx' : /^Đã giao$|hoàn thành/i.test(o.s) ? 'ok' : /ĐVVC|đang giao|vận chuyển/i.test(o.s) ? 'ship' : 'wait';
+    o.cls = o.cx ? 'cx' : /trả hàng|hoàn tiền/i.test(o.s) ? 'cx' : /^Đã giao( hàng)?$|hoàn thành|hoàn tất/i.test(o.s) ? 'ok' : /ĐVVC|đang giao|trung chuyển|^Đã gửi/i.test(o.s) ? 'ship' : 'wait';
     const lp = (LIST[o.sku] || {}).list || 0; o.promo = lp > o.p ? (lp - o.p) * o.q : 0;
     // phí khác trong Phụ phí mà chưa tách riêng (dữ liệu cũ chưa có cột affiliate): lấy phần chênh của Phụ phí
     o.oth = o.surcharge != null ? Math.max(0, Math.round(o.surcharge - (o.fx + o.sv + o.tx + o.pi + o.af))) : 0;
-    if (!o.af && o.oth) { o.af = o.oth; o.oth = 0; } // phần chênh hiện chỉ gặp ở hoa hồng Tiếp thị liên kết
+    if (o.pf === 'shopee' && !o.af && o.oth) { o.af = o.oth; o.oth = 0; } // phần chênh hiện chỉ gặp ở hoa hồng Tiếp thị liên kết
     o.fee = o.fx + o.sv + o.tx + o.pi + o.af + o.oth;
     o.prodNet = o.v - o.sh - o.fee;                     // thực thu từ sản phẩm
     o.shipNet = o.sb - o.sf + o.ss;                     // tiền ship đi qua (khách trả + Shopee trợ giá − phí ship)
     o.income = o.inc != null ? o.inc : o.prodNet + o.shipNet;
+    if (o.pf === 'tiktok' && o.inc == null && o.estInc) o.income = o.estInc; // TikTok: thu nhập ước tính tới khi quyết toán
     o.recon = o.inc == null ? null : Math.round(o.inc - (o.prodNet + o.shipNet));            // 0 = khớp
     o.surOk = o.surcharge == null ? null : Math.round(o.surcharge - o.fee) === 0;           // phụ phí = tổng 4 loại phí
     return o;
@@ -280,11 +281,11 @@ function cmpRange() {
 /* ================= aggregation ================= */
 function filterOrders(a, b, o2 = {}) {
   return ORDERS.filter(o => o.day >= a && o.day <= b && (!S.sku || o.sku === S.sku || (o.skus && o.skus.includes(S.sku))) && (!S.region || o.region === S.region) &&
-    (!S.carrier || o.car === S.carrier) && (o2.ignoreHour || S.hour === null || o.hour === S.hour));
+    (!S.carrier || o.car === S.carrier) && (!S.pf || o.pf === S.pf) && (o2.ignoreHour || S.hour === null || o.hour === S.hour));
 }
 function agg(a, b) {
   const os = filterOrders(a, b), ok = os.filter(o => !o.cx);
-  const ads = ADS.filter(r => r.day >= a && r.day <= b);
+  const ads = S.pf === 'tiktok' ? [] : ADS.filter(r => r.day >= a && r.day <= b); // Ads hiện chỉ có Shopee Ads
   const A = { imp: sum(ads, r => r.imp), clk: sum(ads, r => r.clk), cost: sum(ads, r => r.cost), ord: sum(ads, r => r.ord), gmv: sum(ads, r => r.gmv), atc: sum(ads, r => r.atc), units: sum(ads, r => r.units), free: sum(ads, r => r.free), paid: sum(ads, r => r.paid) };
   const nmv = sum(ok, o => o.v), units = sum(ok, o => o.q), fee = sum(ok, o => o.fee), sh = sum(ok, o => o.sh);
   const adsUnits = Math.min(A.units || A.ord, units), mkt = A.paid + sh;
@@ -424,7 +425,7 @@ function render() {
   const rangeTxt = S.from === S.to ? dmy(S.from) : dmy(S.from) + ' – ' + dmy(S.to);
   $('#heroRange').textContent = rangeTxt; $('#tbRange').textContent = rangeTxt;
   $('#cmpLabel').innerHTML = P ? `So sánh với<br><b>${pLabel}</b>` : pEmpty ? `Kỳ so sánh ${pLabel}<br><b>chưa có dữ liệu</b>` : 'Không so sánh';
-  const filt = [S.sku && 'SKU ' + S.sku, S.region, S.carrier && (CARRIER_NAMES[S.carrier] || S.carrier), S.hour !== null && 'Giờ ' + S.hour + 'h'].filter(Boolean);
+  const filt = [S.pf && (S.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee'), S.sku && 'SKU ' + S.sku, S.region, S.carrier && (CARRIER_NAMES[S.carrier] || S.carrier), S.hour !== null && 'Giờ ' + S.hour + 'h'].filter(Boolean);
   $('#activeFilters').innerHTML = filt.map(f => `<span>${esc(f)}</span>`).join('');
   $('#heroNote').textContent = (filt.length ? 'Đang lọc: ' + filt.join(' · ') + ' · ' : '') + `${C.orders} đơn hợp lệ · ${C.units} sản phẩm · ${C.cxN} đơn hủy`;
   syncControls();
@@ -641,10 +642,13 @@ function renderKpi() {
   $('#kpiSel').addEventListener('change', e => { KPI_SEL = e.target.value === 'all' ? 'all' : +e.target.value; renderKpi(); });
 }
 function renderChannels() {
-  const rows = [['Shopee', C.nmv, true], ['TikTok Shop', 0, false], ['Lazada', 0, false], ['Website', 0, false]];
-  $('#channelCard').innerHTML = `<div class="card-h"><div><h3>Thị phần theo kênh</h3><p class="card-sub">NMV · tổng ${short(C.nmv)} ₫</p></div></div>` +
-    rows.map(([nm, v, on]) => `<div class="ch-row ${on ? '' : 'na'}"><span>${nm}</span><div class="bar"><b style="width:${on && C.nmv ? 100 : 0}%"></b></div><span class="v">${on ? (C.nmv ? '100%' : '0%') : 'Chưa kết nối'}</span></div>`).join('') +
-    `<p class="foot-note">Khi có thêm kênh, dữ liệu sẽ gộp vào đây theo cùng định nghĩa NMV.</p>`;
+  const hasTT = ORDERS.some(o => o.pf === 'tiktok'), by = pf => C.ok.filter(o => o.pf === pf), tot = C.nmv || 0;
+  const rows = [['Shopee', 'shopee', true], ['TikTok Shop', 'tiktok', hasTT], ['Lazada', '', false], ['Website', '', false]];
+  $('#channelCard').innerHTML = `<div class="card-h"><div><h3>Thị phần theo kênh</h3><p class="card-sub">NMV · tổng ${short(tot)} ₫${S.pf ? ' · đang lọc ' + (S.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee') : ''}</p></div></div>` +
+    rows.map(([nm, pf, on]) => { const os = on ? by(pf) : [], v = sum(os, o => o.v), r = tot ? v / tot : 0;
+      return `<div class="ch-row ${on ? '' : 'na'}" ${on ? `data-pf="${pf}" title="Bấm để lọc ${nm}" style="cursor:pointer"` : ''}><span>${nm}</span><div class="bar"><b style="width:${(r * 100).toFixed(1)}%"></b></div><span class="v">${on ? `${pct(r)} · ${short(v)} ₫ · ${os.length} đơn` : 'Chưa kết nối'}</span></div>`; }).join('') +
+    `<p class="foot-note">NMV = giá shop bán × số lượng, đơn hợp lệ, cùng định nghĩa cho mọi kênh.${hasTT ? ' TikTok: phí sàn chỉ có sau khi TikTok quyết toán; trước đó dùng thu nhập ước tính.' : ''}</p>`;
+  $$('#channelCard [data-pf]').forEach(r => r.addEventListener('click', () => setPf(S.pf === r.dataset.pf ? '' : r.dataset.pf)));
 }
 
 /* ---------- sales ---------- */
@@ -1009,19 +1013,25 @@ function renderOrders() {
   const th = (k, l, r) => `<th class="sortable ${r ? 'r' : ''}" data-sort="${k}">${l}${S.sort === k ? (S.dir < 0 ? ' ↓' : ' ↑') : ''}</th>`;
   const fmtT = t => { const d = new Date((t + TZ) * 1000); return `${p2(d.getUTCDate())}/${p2(d.getUTCMonth() + 1)} ${p2(d.getUTCHours())}:${p2(d.getUTCMinutes())}`; };
   const page = rows.slice(S.page * PAGE, S.page * PAGE + PAGE);
-  $('#ordersTable').innerHTML = rows.length ? `<table class="otable"><thead><tr><th>Mã đơn</th>${th('t', 'Ngày đặt')}<th>Trạng thái</th>${th('car', 'Vận chuyển')}${th('tp', 'Shipper lấy hàng')}${th('prov', 'Khu vực')}<th>Phân loại</th>${th('q', 'SL', 1)}${th('v', 'NMV', 1)}${th('fee', 'Phí sàn', 1)}<th class="r">Voucher shop</th>${th('net', 'Thực thu SP', 1)}${th('inc', 'Shopee chuyển', 1)}</tr></thead><tbody>` +
-    page.map((o, i) => `<tr data-tip="${i}"><td class="sn">${esc(o.sn)}</td><td>${fmtT(o.t)}</td><td><span class="status ${o.cls}">${esc(o.s || '—')}</span></td><td>${(() => { const c = carTxt(o); return c.length ? `<span class="cell2">${esc(c[0])}${c[1] ? `<em>${esc(c[1])}</em>` : ''}</span>` : '–'; })()}</td><td>${o.tp ? `<b>${fmtTs(o.tp)}</b>` : pickupTxt(o) ? `<span class="muted">${esc(pickupTxt(o))}</span>` : '–'}</td><td><span class="cell2">${esc(o.ward)}<em>${esc(o.prov)}</em></span></td><td>${esc(o.sku)} <span class="muted">${esc(o.m)}</span></td><td class="r">${o.q}</td><td class="r">${o.cx ? '<s class="muted">' + full(o.v) + '</s>' : full(o.v)}</td><td class="r">${o.cx ? '–' : full(o.fee)}</td><td class="r">${o.cx || !o.sh ? '–' : full(o.sh)}</td><td class="r"><b>${o.cx ? '–' : full(o.prodNet)}</b></td><td class="r">${o.cx ? '–' : full(o.income)}${o.cx ? '' : o.fin ? '<em class="tag ok">đã chốt</em>' : '<em class="tag">ước tính</em>'}</td></tr>`).join('') + '</tbody></table>'
+  $('#ordersTable').innerHTML = rows.length ? `<table class="otable"><thead><tr><th>Mã đơn</th>${th('t', 'Ngày đặt')}<th>Trạng thái</th>${th('car', 'Vận chuyển')}${th('tp', 'Shipper lấy hàng')}${th('prov', 'Khu vực')}<th>Phân loại</th>${th('q', 'SL', 1)}${th('v', 'NMV', 1)}${th('fee', 'Phí sàn', 1)}<th class="r">Voucher shop</th>${th('net', 'Thực thu SP', 1)}${th('inc', ORDERS.some(o => o.pf === 'tiktok') ? 'Sàn chuyển' : 'Shopee chuyển', 1)}</tr></thead><tbody>` +
+    page.map((o, i) => `<tr data-tip="${i}"><td class="sn">${esc(o.sn)}${o.pf === 'tiktok' ? '<span class="pf-tag">TikTok</span>' : ''}</td><td>${fmtT(o.t)}</td><td><span class="status ${o.cls}">${esc(o.s || '—')}</span></td><td>${(() => { const c = carTxt(o); return c.length ? `<span class="cell2">${esc(c[0])}${c[1] ? `<em>${esc(c[1])}</em>` : ''}</span>` : '–'; })()}</td><td>${o.tp ? `<b>${fmtTs(o.tp)}</b>` : pickupTxt(o) ? `<span class="muted">${esc(pickupTxt(o))}</span>` : '–'}</td><td><span class="cell2">${esc(o.ward)}<em>${esc(o.prov)}</em></span></td><td>${esc(o.sku)} <span class="muted">${esc(o.m)}</span></td><td class="r">${o.q}</td><td class="r">${o.cx ? '<s class="muted">' + full(o.v) + '</s>' : full(o.v)}</td><td class="r">${o.cx ? '–' : full(o.fee)}</td><td class="r">${o.cx || !o.sh ? '–' : full(o.sh)}</td><td class="r"><b>${o.cx ? '–' : full(o.prodNet)}</b></td><td class="r">${o.cx ? '–' : full(o.income)}${o.cx ? '' : o.fin ? '<em class="tag ok">đã chốt</em>' : '<em class="tag">ước tính</em>'}</td></tr>`).join('') + '</tbody></table>'
     : '<p class="empty-note">Không có đơn khớp bộ lọc.</p>';
   bindTips($('#ordersTable'), i => { const o = page[+i]; if (o.cx) return `<b>${esc(o.sn)}</b><div class="tr"><span>Đơn đã hủy, không tính NMV</span></div>`;
-    return `<b>${esc(o.sn)} · ${o.q} × ${money(o.p)}</b>` + tipRows([o.chan ? ['Vận chuyển', esc(o.chan) + (o.exp ? ' · hỏa tốc' : '')] : null, ['Nguồn giá', SRC[o.src][0] + (o.discName ? ' · ' + esc(o.discName) : '')], ['NMV', money(o.v)], ['Phí cố định', '−' + full(o.fx) + ' · ' + pct(o.fx / o.v)], ['Phí dịch vụ', '−' + full(o.sv) + ' · ' + pct(o.sv / o.v)], ['Phí xử lý GD', '−' + full(o.tx) + ' · ' + pct(o.tx / o.v)], ['PiShip', '−' + full(o.pi)], o.af ? ['Hoa hồng Tiếp thị liên kết', '−' + full(o.af) + ' · ' + pct(o.af / o.v)] : null, ['Voucher shop', '−' + full(o.sh)],
-      ['= Thực thu sản phẩm', money(o.prodNet) + ' · ' + pct(o.prodNet / o.v)], o.shipNet ? ['Ship đi qua (khách trả/trợ giá)', (o.shipNet > 0 ? '+' : '') + full(o.shipNet)] : null, ['Shopee chuyển', money(o.income) + (o.fin ? ' (đã chốt)' : ' (ước tính)')], o.recon != null ? ['Đối soát với Shopee', o.recon === 0 ? '✓ khớp' : 'lệch ' + full(o.recon)] : null]); }, 'tbody tr');
+    return `<b>${esc(o.sn)} · ${o.q} × ${money(o.p)}</b>` + tipRows([o.chan ? ['Vận chuyển', esc(o.chan) + (o.exp ? ' · hỏa tốc' : '')] : null, ['Nguồn giá', (SRC[o.src] || ['TikTok Shop'])[0] + (o.discName ? ' · ' + esc(o.discName) : '')], ['NMV', money(o.v)], ['Phí cố định', '−' + full(o.fx) + ' · ' + pct(o.fx / o.v)], ['Phí dịch vụ', '−' + full(o.sv) + ' · ' + pct(o.sv / o.v)], ['Phí xử lý GD', '−' + full(o.tx) + ' · ' + pct(o.tx / o.v)], ['PiShip', '−' + full(o.pi)], o.af ? ['Hoa hồng Tiếp thị liên kết', '−' + full(o.af) + ' · ' + pct(o.af / o.v)] : null, ['Voucher shop', '−' + full(o.sh)],
+      ['= Thực thu sản phẩm', money(o.prodNet) + ' · ' + pct(o.prodNet / o.v)], o.shipNet ? ['Ship đi qua (khách trả/trợ giá)', (o.shipNet > 0 ? '+' : '') + full(o.shipNet)] : null, [o.pf === 'tiktok' ? 'TikTok chuyển' : 'Shopee chuyển', money(o.income) + (o.fin ? ' (đã chốt)' : ' (ước tính)')], o.recon != null ? ['Đối soát với Shopee', o.recon === 0 ? '✓ khớp' : 'lệch ' + full(o.recon)] : null]); }, 'tbody tr');
   $$('#ordersTable th[data-sort]').forEach(h => h.addEventListener('click', () => { const k = h.dataset.sort; S.dir = S.sort === k ? -S.dir : -1; S.sort = k; renderOrders(); }));
   $('#pager').innerHTML = rows.length > PAGE ? `<span>${S.page * PAGE + 1}–${Math.min(rows.length, (S.page + 1) * PAGE)} / ${rows.length} đơn</span><div><button class="btn-ghost sm" data-pg="-1" ${S.page ? '' : 'disabled'}>Trước</button><button class="btn-ghost sm" data-pg="1" ${S.page < pages - 1 ? '' : 'disabled'}>Sau</button></div>` : `<span>${rows.length} đơn</span>`;
   $$('#pager [data-pg]').forEach(b => b.addEventListener('click', () => { S.page += +b.dataset.pg; renderOrders(); }));
 }
 
 /* ================= controls ================= */
+function setPf(pf) { S.pf = pf || ''; S.page = 0; store.set('lf-pf-' + SHOP, S.pf); render(); }
+function syncPf() {
+  const has = ORDERS.some(o => o.pf === 'tiktok'); $$('.pf-only').forEach(e => e.hidden = !has); if (!has && S.pf) S.pf = '';
+  $$('#pfSeg button').forEach(b => b.classList.toggle('on', b.dataset.pf === S.pf));
+}
 function syncControls() {
+  syncPf();
   $('#dFrom').value = keyToISO(S.from); $('#dTo').value = keyToISO(S.to);
   $$('#presets button').forEach(b => b.classList.toggle('on', b.dataset.p === S.preset));
   $('#monthSel').value = S.preset.startsWith('m') && S.preset.length > 2 ? S.preset.slice(1) : '';
@@ -1045,7 +1055,8 @@ function bind() {
   $('#skuSel').addEventListener('change', e => { S.sku = e.target.value; S.page = 0; render(); });
   $('#regionSel').addEventListener('change', e => { S.region = e.target.value; S.page = 0; render(); });
   $('#carrierSel').addEventListener('change', e => { S.carrier = e.target.value; S.page = 0; render(); });
-  $('#resetFilters').addEventListener('click', () => { Object.assign(S, { sku: '', region: '', carrier: '', hour: null, prov: '', q: '', status: '', page: 0 }); $('#orderSearch').value = ''; $$('#statusSeg button').forEach(b => b.classList.toggle('on', !b.dataset.s)); render(); });
+  $('#pfSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPf(b.dataset.pf); });
+  $('#resetFilters').addEventListener('click', () => { Object.assign(S, { sku: '', region: '', carrier: '', pf: '', hour: null, prov: '', q: '', status: '', page: 0 }); store.set('lf-pf-' + SHOP, ''); $('#orderSearch').value = ''; $$('#statusSeg button').forEach(b => b.classList.toggle('on', !b.dataset.s)); render(); });
   $('#clearHour').addEventListener('click', () => { S.hour = null; render(); });
   $('#wardBack').addEventListener('click', () => { S.prov = ''; renderProv(); renderWard(); });
   const seg = (id, key, fn) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S[key] = b.dataset.m ?? b.dataset.s; $$(id + ' button').forEach(x => x.classList.toggle('on', x === b)); if (key === 'status') S.page = 0; fn(); });
@@ -1089,7 +1100,7 @@ function start(d) {
   { const c = $('#chipLive'); if (c) { const ago = META.at ? (Date.now() / 1000 - META.at) / 3600 : 1e9; c.innerHTML = `<i></i>${at ? 'Cập nhật ' + p2(at.getUTCHours()) + ':' + p2(at.getUTCMinutes()) + ' ' + p2(at.getUTCDate()) + '/' + p2(at.getUTCMonth() + 1) : 'Chưa đồng bộ'}`; c.classList.toggle('stale', ago > 30); c.title = ago > 30 ? 'Dữ liệu đã cũ hơn 30 giờ — bấm ⚡ Cập nhật dữ liệu' : ''; } }
   $('#syncInfo').innerHTML = at && META.at ? `Đồng bộ lúc <b>${p2(at.getUTCHours())}:${p2(at.getUTCMinutes())} ${p2(at.getUTCDate())}/${p2(at.getUTCMonth() + 1)}/${at.getUTCFullYear()}</b>` : 'Chưa có dữ liệu đồng bộ';
   S.cmp = store.get('lf-cmp') || 'prev';
-  Object.assign(S, { sku: '', region: '', carrier: '', hour: null, prov: '', q: '', status: '', page: 0 });
+  Object.assign(S, { sku: '', region: '', carrier: '', hour: null, prov: '', q: '', status: '', page: 0, pf: store.get('lf-pf-' + SHOP) || '' });
   buildSelectors(); if (!BOUND) { bind(); BOUND = true; }
   let saved = null; try { saved = JSON.parse(store.get('lf-range') || 'null'); } catch (e) {}
   if (saved && saved.p && saved.p !== 'custom' && !saved.p.startsWith('m')) { const [a, b] = presetRange(saved.p); Object.assign(S, { from: a, to: b, preset: saved.p }); }

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
-<link rel="stylesheet" href="assets/styles.css?v=31">
+<link rel="stylesheet" href="assets/styles.css?v=32">
 </head>
 <body>
 
@@ -58,6 +58,8 @@
     </nav>
 
     <div class="filters">
+      <div class="f-label pf-only" hidden>Nền tảng</div>
+      <div class="presets pf-seg pf-only" id="pfSeg" hidden><button data-pf="">Tất cả</button><button data-pf="shopee">Shopee</button><button data-pf="tiktok">TikTok</button></div>
       <div class="f-label">Khoảng ngày</div>
       <div class="presets" id="presets">
         <button data-p="today">Hôm nay</button><button data-p="yesterday">Hôm qua</button>
@@ -357,7 +359,7 @@
 </div>
 
 <div class="tooltip" id="tooltip" role="status"></div>
-<script src="assets/app.js?v=31"></script>
+<script src="assets/app.js?v=32"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>
