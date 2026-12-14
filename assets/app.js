@@ -102,7 +102,9 @@ function relabel() {
    sản phẩm), hậu tố màu (-Green); quà tặng (giá 0 / GIFT...) để riêng. */
 let CATALOG = [], MIDX = {}, LIDX = {}, MASTER = {}, MAPSTAT = { lines: 0, mapped: 0, bySku: 0, fromModel: 0, unknown: {} };
 const CODE_RE = /^[A-Z]{2,5}\d{2,}[A-Z0-9]*$/;
-const GROUPS = [[/máy ảnh|camera(?!.*(phụ kiện|ống kính))/i, 'Máy ảnh'], [/ống kính$|^ống kính/i, 'Ống kính'], [/ống nhòm|kính thiên văn|rangefinder|đo khoảng cách/i, 'Ống nhòm & quang học'], [/kính lọc|loa che|nắp ống kính|ngàm/i, 'Phụ kiện ống kính'], [/.*/, 'Phụ kiện & khác']];
+const GROUPS = [[/máy ảnh|camera(?!.*(phụ kiện|ống kính))/i, 'Máy ảnh'], [/^(nắp|loa che|kính lọc|ngàm)/i, 'Phụ kiện ống kính'], [/ống kính$|^ống kính/i, 'Ống kính'], [/ống nhòm|kính thiên văn|rangefinder|đo khoảng cách/i, 'Ống nhòm & quang học'], [/kính lọc|loa che|nắp ống kính|ngàm/i, 'Phụ kiện ống kính'], [/.*/, 'Phụ kiện & khác']];
+// nắp, loa che, kính lọc, ngàm chuyển… bị xếp chung danh mục "Ống kính" trên Shopee → tách ra phụ kiện
+const LENS_ACC_RE = /nắp|lens hood|loa che|\bhood\b|\bcap\b|kính lọc|filter|ngàm chuyển|adapter|\b(BF|LF|LC|HB|HN|FTZ)-?[A-Z0-9]/i;
 const groupOf = cat => cat ? GROUPS.find(g => g[0].test(cat.split(' > ').slice(-1)[0]) || (g[1] === 'Máy ảnh' && /Máy ảnh >/.test(cat)))[1] : 'Phụ kiện & khác';
 const LINE_RE = /\b(Z\s?\d{1,2}\s?II|Z\s?\d{1,2}|Zfc|Zf|Z\s?f|D\d{3,4}|COOLPIX\s?[A-Z]?\d+|Prostaff\s?P?\d+[a-z]?|PROSTAFF\s?\w+|Monarch\s?(?:HG|M\d|\d+)?|MONARCH\s?\w+|Aculon\s?\w+|ACULON\s?\w+|Travelite|Sportstar|Coolshot\s?\w+|Action\s?EX|Z\s?DX|NIKKOR\s?Z)/i;
 function cleanTitle(t) { return String(t || '').replace(/^(Máy ảnh( kỹ thuật số| không gương lật)?|Ống kính|Ống nhòm( 2 mắt)?( cao cấp)?|Kính lọc( Filter)?|Ống Nhòm|Ống Nhóm)\s+/i, '').replace(/\s*(chính hãng|chuyên dụng).*$/i, '').split(/\s[-|–]\s/)[0].trim().slice(0, 52); }
@@ -130,7 +132,7 @@ function normalizeSkus(d) {
     o.skus = [...new Set(sell.map(l => l.master))]; o.sku = o.skus.join('/'); o.q = sell.reduce((s, l) => s + l.units, 0) || o.q;
     o.gifts = o.lines.filter(l => l.gift).length; o.grp = sell[0] ? sell[0].M.group : '';
   });
-  Object.values(MASTER).forEach(M => { M.name = Object.entries(M.names).sort((a, b) => b[1] - a[1])[0]?.[0] || M.code; M.stock = [...M.mids].reduce((s, mid) => s + (MIDX[mid] && parse(MIDX[mid].sku).base === M.code ? +(MIDX[mid].stock || 0) : 0), 0); });
+  Object.values(MASTER).forEach(M => { M.name = Object.entries(M.names).sort((a, b) => b[1] - a[1])[0]?.[0] || M.code; if (M.group === 'Ống kính' && LENS_ACC_RE.test(M.name)) M.group = 'Phụ kiện ống kính'; M.stock = [...M.mids].reduce((s, mid) => s + (MIDX[mid] && parse(MIDX[mid].sku).base === M.code ? +(MIDX[mid].stock || 0) : 0), 0); });
 }
 let SKU_GROUP = '', SKU_Q = '';
 // Dòng sản phẩm cho mã không thuộc dòng máy/ống kính/ống nhòm: phân theo loại phụ kiện thay vì gộp "(khác)"
@@ -429,7 +431,7 @@ function render() {
   $('#activeFilters').innerHTML = filt.map(f => `<span>${esc(f)}</span>`).join('');
   $('#heroNote').textContent = (filt.length ? 'Đang lọc: ' + filt.join(' · ') + ' · ' : '') + `${C.orders} đơn hợp lệ · ${C.units} sản phẩm · ${C.cxN} đơn hủy`;
   syncControls();
-  [renderBiz, renderWaterfall, renderGroups, renderTarget, renderKpi, renderVideos, renderVL, renderChannels, renderDaily, renderMonthly, renderWeekday, renderColors, renderPrice, renderMulti, renderSku,
+  [renderBiz, renderWaterfall, renderGroups, renderTarget, renderKpi, renderVideos, renderVL, renderChannels, renderDaily, renderMonthly, renderWeekday, renderColors, renderPfMix, renderTypeMix, renderPrice, renderMulti, renderSku,
    renderSkus, renderPromos, renderRegion, renderProv, renderWard, renderHour, renderCarrier, renderExpress, renderReviews, renderAds, renderOrders].forEach(f => { try { f(); } catch (e) { console.error(f.name, e); } });
   if (SHOP !== 'lf') relabel();
 }
@@ -718,8 +720,49 @@ function renderColors() {
   const first = {}; ORDERS.filter(o => !o.cx).forEach(o => colorLines([o]).forEach(l => { if (!first[l.color] || o.day < first[l.color]) first[l.color] = o.day; }));
   $('#colorNote').textContent = 'Tỷ trọng sản phẩm bán và NMV của từng màu trong khoảng đang chọn · ' + names.map(k => `${k} bán từ ${first[k] ? dmy(first[k]) : '–'}`).join(' · ');
 }
+/* ---------- thẻ đóng góp dùng chung: tròn + bảng + cột chồng theo Ngày/Tuần/Tháng ---------- */
+const MIX_GRAIN = {};
+function renderMix(card, cfg) {
+  // cfg: { title, sub, unit, items: [{k, u, v, o}], colors: {k: color}, order: [k...] }
+  const L = cfg.items, totU = sum(L, l => l.u) || 0, totV = sum(L, l => l.v) || 0, id = card.id;
+  const by = new Map(); L.forEach(l => { if (!by.has(l.k)) by.set(l.k, { u: 0, v: 0, n: new Set() }); const x = by.get(l.k); x.u += l.u; x.v += l.v; x.n.add(l.o.sn); });
+  const names = [...by.keys()].sort((a, b) => cfg.order ? cfg.order.indexOf(a) - cfg.order.indexOf(b) : by.get(b).v - by.get(a).v);
+  const g = MIX_GRAIN[id] || (C.days > 400 ? 'month' : C.days > 120 ? 'week' : 'day');
+  card.innerHTML = `<div class="card-h"><div><h3>${cfg.title}</h3><p class="card-sub">${cfg.sub}</p></div><div class="seg">${[['day', 'Ngày'], ['week', 'Tuần'], ['month', 'Tháng']].map(([m, l]) => `<button data-m="${m}" class="${g === m ? 'on' : ''}">${l}</button>`).join('')}</div></div>` +
+    `<div class="color-top"><div class="donut-wrap"><div class="mx-donut"></div><div class="mx-table"></div></div></div><div class="chart mx-chart"></div><div class="legend mx-legend"></div>`;
+  [...card.querySelectorAll('.seg button')].forEach(b => b.addEventListener('click', () => { MIX_GRAIN[id] = b.dataset.m; renderMix(card, cfg); }));
+  if (!L.length) { card.querySelector('.mx-table').innerHTML = '<p class="empty-note">Chưa có đơn trong khoảng này.</p>'; return; }
+  const cm = cfg.colors;
+  donut(card.querySelector('.mx-donut'), names.map(k => ({ l: k, v: by.get(k).v, c: cm[k] })), short(totV), '₫ NMV', p => { const x = by.get(p.l); return `<b>${esc(p.l)}</b>` + tipRows([['NMV', `${money(x.v)} · ${pct(x.v / (totV || 1))}`], [cfg.unit, `${x.u} · ${pct(x.u / (totU || 1))}`], ['Đơn', x.n.size]]); });
+  card.querySelector('.mx-table').innerHTML = `<table><thead><tr><th>${cfg.col}</th><th class="r">NMV</th><th class="r">% NMV</th><th class="r">${cfg.unitShort}</th><th class="r">Đơn</th></tr></thead><tbody>` +
+    names.map(k => { const x = by.get(k); return `<tr><td><span class="dot" style="background:${cm[k]}"></span>${esc(k)}</td><td class="r"><b>${short(x.v)} ₫</b></td><td class="r">${pct(x.v / (totV || 1))}</td><td class="r">${x.u}</td><td class="r">${x.n.size}</td></tr>`; }).join('') + '</tbody></table>';
+  const keyOf = d => g === 'day' ? d : g === 'week' ? d - ((keyToDate(d).getUTCDay() + 6) % 7) : monthStart(monthKey(d));
+  const starts = []; for (let d = C.a; d <= C.b; d++) { const k = keyOf(d); if (!starts.length || starts[starts.length - 1] !== k) starts.push(k); }
+  const idx = new Map(starts.map((k, i) => [k, i])), V = {}, U = {}; names.forEach(k => { V[k] = Array(starts.length).fill(0); U[k] = Array(starts.length).fill(0); });
+  L.forEach(l => { const i = idx.get(keyOf(l.o.day)); if (i == null) return; V[l.k][i] += l.v; U[l.k][i] += l.u; });
+  const lab = k => g === 'month' ? monthLabel(monthKey(k)) : dm(k), title = k => g === 'day' ? dmy(k) : g === 'week' ? `Tuần ${dm(Math.max(k, C.a))} – ${dm(Math.min(k + 6, C.b))}` : monthLabel(monthKey(k));
+  const tot = starts.map((_, i) => names.reduce((a, k) => a + V[k][i], 0));
+  colChart(card.querySelector('.mx-chart'), { labels: starts.map(lab), series: names.map(k => ({ vals: V[k], color: cm[k] })), yFmt: short, height: 240, aria: cfg.title,
+    tipFn: i => `<b>${title(starts[i])}</b>` + tipRows(names.filter(k => V[k][i]).map(k => [k, `${short(V[k][i])} ₫ · ${pct(V[k][i] / (tot[i] || 1), 0)} · ${U[k][i]} ${cfg.unitShort.toLowerCase()}`, cm[k]]).concat([['Tổng NMV', money(tot[i])]])) });
+  card.querySelector('.mx-legend').innerHTML = names.map(k => `<span><i class="lg-bar" style="--c:${cm[k]}"></i>${esc(k)}</span>`).join('') + '<span>Cột chồng: NMV</span>';
+}
+const PF_NAME = { shopee: 'Shopee', tiktok: 'TikTok Shop' }, PF_COLOR = { 'Shopee': 'var(--c-ads)', 'TikTok Shop': 'var(--c-indigo)' };
+const TYPE4 = g => g === 'Máy ảnh' ? 'Máy ảnh' : g === 'Ống kính' ? 'Ống kính' : /ống nhòm/i.test(g || '') ? 'Ống nhòm' : 'Phụ kiện';
+const TYPE_ORDER = ['Máy ảnh', 'Ống kính', 'Ống nhòm', 'Phụ kiện'], TYPE_COLOR = { 'Máy ảnh': 'var(--c-blue)', 'Ống kính': 'var(--c-teal)', 'Ống nhòm': 'var(--c-ads)', 'Phụ kiện': 'var(--c-indigo)' };
+function renderPfMix() {
+  const card = $('#pfMixCard'); if (!card) return; card.hidden = !ORDERS.some(o => o.pf === 'tiktok'); if (card.hidden) return;
+  renderMix(card, { title: 'Đóng góp theo nền tảng', sub: `NMV và số đơn của từng sàn trong khoảng đang chọn${S.pf ? ' · đang lọc ' + PF_NAME[S.pf] : ''}`, col: 'Nền tảng', unit: 'Sản phẩm', unitShort: 'SP',
+    items: C.ok.map(o => ({ k: PF_NAME[o.pf] || o.pf, u: o.q, v: o.v, o })), colors: PF_COLOR, order: ['Shopee', 'TikTok Shop'] });
+}
+function renderTypeMix() {
+  const card = $('#typeMixCard'); if (!card) return; card.hidden = SHOP !== 'nikon'; if (card.hidden) return;
+  const items = []; C.ok.forEach(o => { const ls = (o.lines || []).filter(l => !l.gift);
+    if (ls.length) ls.forEach(l => items.push({ k: TYPE4(l.M && l.M.group), u: l.units, v: l.v, o })); else items.push({ k: TYPE4(o.grp), u: o.q, v: o.v, o }); });
+  renderMix(card, { title: 'Đóng góp theo loại sản phẩm', sub: 'Máy ảnh · Ống kính · Ống nhòm · Phụ kiện — NMV theo từng dòng sản phẩm trong đơn (đơn nhiều món tách theo món)', col: 'Loại', unit: 'Sản phẩm', unitShort: 'SP',
+    items, colors: TYPE_COLOR, order: TYPE_ORDER });
+}
 function renderMonthly() {
-  const all = ORDERS.filter(o => (!S.sku || o.sku === S.sku || (o.skus && o.skus.includes(S.sku))) && (!S.region || o.region === S.region) && (!S.carrier || o.car === S.carrier) && (S.hour === null || o.hour === S.hour));
+  const all = ORDERS.filter(o => (!S.pf || o.pf === S.pf) && (!S.sku || o.sku === S.sku || (o.skus && o.skus.includes(S.sku))) && (!S.region || o.region === S.region) && (!S.carrier || o.car === S.carrier) && (S.hour === null || o.hour === S.hour));
   if (!all.length) { $('#monthlyChart').innerHTML = '<p class="empty-note">Chưa có dữ liệu.</p>'; return; }
   const m0 = monthKey(Math.min(...all.map(o => o.day))), m1 = monthKey(todayKey()), mk = []; for (let k = m0; k <= m1; k++) mk.push(k);
   const m = S.monthlyMetric, f = { nmv: o => (o.cx ? 0 : o.v), gmv: o => o.v, units: o => (o.cx ? 0 : o.q) }[m], isMoney = m !== 'units';
@@ -1038,11 +1081,19 @@ function syncControls() {
   $('#cmpSel').value = S.cmp; $('#skuSel').value = S.sku; $('#regionSel').value = S.region; $('#carrierSel').value = S.carrier;
 }
 function setRange(a, b, preset) { if (a > b) [a, b] = [b, a]; S.from = a; S.to = b; S.preset = preset || 'custom'; S.page = 0; S.prov = ''; store.set('lf-range', JSON.stringify({ a, b, p: S.preset })); render(); }
+let SKU_OPTS = [];
+const fold = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
+function fillSkuSel(q) {
+  const f = fold(q).trim(), list = f ? SKU_OPTS.filter(o => f.split(/\s+/).every(w => o.t.includes(w))) : SKU_OPTS, sel = $('#skuSel');
+  sel.innerHTML = `<option value="">${f ? `${list.length} kết quả — chọn một SKU` : 'Tất cả phân loại'}</option>` + list.slice(0, 300).map(o => `<option value="${esc(o.s)}">${esc(o.l)}</option>`).join('');
+  if (S.sku && !list.some(o => o.s === S.sku)) sel.insertAdjacentHTML('beforeend', `<option value="${esc(S.sku)}">${esc(S.sku)}</option>`);
+  sel.value = S.sku;
+}
 function buildSelectors() {
   const [a] = dataBounds(), m0 = monthKey(a), m1 = monthKey(todayKey());
   let h = '<option value="">Chọn tháng…</option>'; for (let k = m1; k >= m0; k--) h += `<option value="${k}">${monthLabel(k)}</option>`; $('#monthSel').innerHTML = h;
   const skus = [...new Set(PRODUCTS.map(p => p[4]).concat(ORDERS.map(o => o.sku)).filter(Boolean))];
-  $('#skuSel').innerHTML = '<option value="">Tất cả phân loại</option>' + skus.map(s => `<option value="${esc(s)}">${esc(s)} · ${esc((LIST[s] || {}).model || '')}</option>`).join('');
+  SKU_OPTS = skus.map(s => { const M = MASTER[s] || {}, L = LIST[s] || {}; return { s, l: s + ' · ' + (M.name || L.model || L.name || ''), t: fold([s, M.name, M.line, M.group, M.group && TYPE4(M.group), M.cat, L.model, L.name].join(' ')) }; }).sort((a, b) => a.s.localeCompare(b.s)); fillSkuSel('');
   const cars = [...new Set(ORDERS.map(o => o.car).filter(Boolean))];
   $('#carrierSel').innerHTML = '<option value="">Tất cả</option>' + cars.map(c => `<option value="${esc(c)}">${esc(CARRIER_NAMES[c] || c)}</option>`).join('');
 }
@@ -1053,10 +1104,12 @@ function bind() {
   $('#monthSel').addEventListener('change', e => { if (!e.target.value) return; const k = +e.target.value; setRange(monthStart(k), monthEnd(k), 'm' + k); });
   $('#cmpSel').addEventListener('change', e => { S.cmp = e.target.value; store.set('lf-cmp', S.cmp); render(); });
   $('#skuSel').addEventListener('change', e => { S.sku = e.target.value; S.page = 0; render(); });
+  $('#skuFind').addEventListener('input', e => { fillSkuSel(e.target.value); const sel = $('#skuSel'); if (e.target.value.trim() && sel.options.length === 2) { S.sku = sel.options[1].value; sel.value = S.sku; S.page = 0; render(); } });
+  $('#skuFind').addEventListener('keydown', e => { if (e.key === 'Enter') { const sel = $('#skuSel'); if (sel.options.length > 1) { S.sku = sel.options[1].value; sel.value = S.sku; S.page = 0; render(); } } });
   $('#regionSel').addEventListener('change', e => { S.region = e.target.value; S.page = 0; render(); });
   $('#carrierSel').addEventListener('change', e => { S.carrier = e.target.value; S.page = 0; render(); });
   $('#pfSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPf(b.dataset.pf); });
-  $('#resetFilters').addEventListener('click', () => { Object.assign(S, { sku: '', region: '', carrier: '', pf: '', hour: null, prov: '', q: '', status: '', page: 0 }); store.set('lf-pf-' + SHOP, ''); $('#orderSearch').value = ''; $$('#statusSeg button').forEach(b => b.classList.toggle('on', !b.dataset.s)); render(); });
+  $('#resetFilters').addEventListener('click', () => { Object.assign(S, { sku: '', region: '', carrier: '', pf: '', hour: null, prov: '', q: '', status: '', page: 0 }); store.set('lf-pf-' + SHOP, ''); $('#orderSearch').value = ''; $('#skuFind').value = ''; fillSkuSel(''); $$('#statusSeg button').forEach(b => b.classList.toggle('on', !b.dataset.s)); render(); });
   $('#clearHour').addEventListener('click', () => { S.hour = null; render(); });
   $('#wardBack').addEventListener('click', () => { S.prov = ''; renderProv(); renderWard(); });
   const seg = (id, key, fn) => $(id).addEventListener('click', e => { const b = e.target.closest('button'); if (!b) return; S[key] = b.dataset.m ?? b.dataset.s; $$(id + ' button').forEach(x => x.classList.toggle('on', x === b)); if (key === 'status') S.page = 0; fn(); });

@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
-<link rel="stylesheet" href="assets/styles.css?v=33">
+<link rel="stylesheet" href="assets/styles.css?v=35">
 </head>
 <body>
 
@@ -75,7 +75,7 @@
       <label class="sel"><span>So sánh với</span><select id="cmpSel"><option value="prev">Kỳ trước cùng độ dài</option><option value="yoy">Cùng kỳ năm trước</option><option value="none">Không so sánh</option></select></label>
 
       <div class="f-label">Lọc dữ liệu</div>
-      <label class="sel"><span>Phân loại (SKU)</span><select id="skuSel"><option value="">Tất cả phân loại</option></select></label>
+      <label class="sel"><span>Phân loại (SKU)</span><input type="search" id="skuFind" class="sku-find" placeholder="🔍 Tìm mã SKU hoặc tên sản phẩm…" autocomplete="off"><select id="skuSel"><option value="">Tất cả phân loại</option></select></label>
       <label class="sel"><span>Khu vực</span><select id="regionSel"><option value="">Toàn quốc</option><option>Miền Bắc</option><option>Miền Trung</option><option>Miền Nam</option></select></label>
       <label class="sel"><span>Đơn vị vận chuyển</span><select id="carrierSel"><option value="">Tất cả</option></select></label>
       <div class="active-filters" id="activeFilters"></div>
@@ -131,6 +131,7 @@
           <div class="card" id="targetCard"></div>
           <div class="card" id="channelCard"></div>
         </div>
+        <div class="card" id="pfMixCard" hidden></div>
         <div class="card lf-only" id="kpiCard"></div>
       </section>
 
@@ -171,6 +172,7 @@
       <!-- ===== Products & price ===== -->
       <section id="products" class="sec">
         <div class="sec-h big"><h2>Sản phẩm & giá</h2><span class="sec-sub">Giá nào khách mua nhiều, mỗi sản phẩm thực thu bao nhiêu</span></div>
+        <div class="card" id="typeMixCard" hidden></div>
         <div id="skuSection" hidden>
           <div class="tiles sku-tiles" id="skuTiles"></div>
           <div class="cards-2">
@@ -359,7 +361,7 @@
 </div>
 
 <div class="tooltip" id="tooltip" role="status"></div>
-<script src="assets/app.js?v=33"></script>
+<script src="assets/app.js?v=35"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>
