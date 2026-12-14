@@ -293,7 +293,7 @@ function agg(a, b) {
   const adsUnits = Math.min(A.units || A.ord, units), mkt = A.paid + sh;
   const R = {
     a, b, days: b - a + 1, os, ok, ads, A, nmv, gmv: sum(os, o => o.v), units, orders: ok.length, aov: ok.length ? nmv / ok.length : 0, asp: units ? nmv / units : 0,
-    fx: sum(ok, o => o.fx), sv: sum(ok, o => o.sv), tx: sum(ok, o => o.tx), pi: sum(ok, o => o.pi), af: sum(ok, o => o.af), affN: ok.filter(o => o.af > 0).length, fee, sh, pv: sum(ok, o => o.pv), promo: sum(ok, o => o.promo),
+    fx: sum(ok, o => o.fx), sv: sum(ok, o => o.sv), tx: sum(ok, o => o.tx), pi: sum(ok, o => o.pi), af: sum(ok, o => o.af), oth: sum(ok, o => o.oth), ttEst: ok.filter(o => o.pf === 'tiktok' && !o.fin).length, affN: ok.filter(o => o.af > 0).length, fee, sh, pv: sum(ok, o => o.pv), promo: sum(ok, o => o.promo),
     prodNet: sum(ok, o => o.prodNet), shipNet: sum(ok, o => o.shipNet), income: sum(ok, o => o.income),
     mkt, net: nmv - fee - mkt, cogs: COGS_UNIT[SHOP] ? units * COGS_UNIT[SHOP] : null, gp: COGS_UNIT[SHOP] ? nmv - fee - mkt - units * COGS_UNIT[SHOP] : null, adsUnits, organicUnits: Math.max(0, units - adsUnits),
     cxN: os.filter(o => o.cx).length, retN: ok.filter(o => o.ret).length, totalN: os.length,
@@ -436,13 +436,20 @@ function render() {
   if (SHOP !== 'lf') relabel();
 }
 
+// tên các khoản phí theo nền tảng đang xem (Shopee và TikTok gọi khác nhau)
+const FEE_LABELS = {
+  shopee: { fx: 'Phí cố định', sv: 'Phí dịch vụ', tx: 'Phí xử lý giao dịch', pi: 'Phí dịch vụ PiShip', af: 'Hoa hồng Affiliate', oth: 'Phí khác', s: ['Cố định', 'Dịch vụ', 'Xử lý GD', 'PiShip'] },
+  tiktok: { fx: 'Phí hoa hồng TikTok Shop', sv: 'Phí dịch vụ Voucher Xtra', tx: 'Phí giao dịch', pi: 'Phí xử lý đơn hàng', af: 'Hoa hồng liên kết (Affiliate)', oth: 'Phí khác (gồm ship người bán trả)', s: ['Hoa hồng', 'Voucher Xtra', 'Giao dịch', 'Xử lý đơn'] },
+  all: { fx: 'Phí cố định / hoa hồng sàn', sv: 'Phí dịch vụ (Voucher Xtra)', tx: 'Phí xử lý giao dịch', pi: 'PiShip / phí xử lý đơn', af: 'Hoa hồng Affiliate', oth: 'Phí khác', s: ['Cố định/hoa hồng', 'Dịch vụ', 'Giao dịch', 'PiShip/xử lý đơn'] }
+};
+const FL = (pf = S.pf) => FEE_LABELS[pf || (ORDERS.some(o => o.pf === 'tiktok') ? 'all' : 'shopee')];
 function seriesBy(f) { const out = Array(C.days).fill(0); C.ok.forEach(o => { const i = o.day - C.a; if (i >= 0 && i < out.length) out[i] += f(o); }); return out; }
 function renderBiz() {
   const vv = v => { const t = short(v); const m = t.match(/^(.*?)( tr| tỷ|k)?$/); return `${m[1]}<small>${m[2] || ''} ₫</small>`; };
   const K = [
     { l: 'NMV thực nhận', v: C.net, d: P && delta(C.net, P.net), f: `${pct(C.net / C.nmv)} NMV sau phí sàn, voucher shop, Ads LF nạp`, cls: 'lead', sp: seriesBy(o => o.prodNet), c: SHOP === 'nikon' ? '#111111' : '#ffffff', tip: [['NMV', money(C.nmv)], ['− Phí sàn', money(C.fee)], ['− Voucher shop', money(C.sh)], ['− Ads LF nạp', money(C.A.paid)], ['= NMV thực nhận', money(C.net)], ...(C.cogs != null ? [['− Giá vốn (' + short(COGS_UNIT[SHOP]) + ' × ' + C.units + ')', money(C.cogs)], ['= Lợi nhuận gộp', money(C.gp) + ' · ' + pct(C.gp / (C.nmv || 1))]] : [])] },
     { l: 'NMV', v: C.nmv, d: P && delta(C.nmv, P.nmv), f: `${C.orders} đơn · ${C.units} sản phẩm · AOV ${short(C.aov)} ₫`, sp: seriesBy(o => o.v), c: 'var(--c-brand)', tip: [['NMV', money(C.nmv)], ['GMV (gồm hủy)', money(C.gmv)], ['Đơn hợp lệ', C.orders], ['Sản phẩm', C.units]] },
-    { l: 'Phí sàn Shopee', v: C.fee, d: P && delta(C.fee, P.fee, true), f: `${pct(C.take)} NMV`, sp: seriesBy(o => o.fee), c: 'var(--c-ads)', tip: [['Phí cố định', money(C.fx)], ['Phí dịch vụ', money(C.sv)], ['Phí xử lý GD', money(C.tx)], ['PiShip', money(C.pi)], C.af ? ['Hoa hồng Affiliate', money(C.af)] : null, ['Tổng', money(C.fee) + ' · ' + pct(C.take)]].filter(Boolean) },
+    { l: 'Chi phí sàn', v: C.fee, d: P && delta(C.fee, P.fee, true), f: `${pct(C.take)} NMV`, sp: seriesBy(o => o.fee), c: 'var(--c-ads)', tip: [[FL().fx, money(C.fx)], [FL().sv, money(C.sv)], [FL().tx, money(C.tx)], [FL().pi, money(C.pi)], C.af ? [FL().af, money(C.af)] : null, C.oth ? [FL().oth, money(C.oth)] : null, ['Tổng', money(C.fee) + ' · ' + pct(C.take)]].filter(Boolean) },
     { l: 'Thực thu / sản phẩm', v: C.unitNet, d: P && delta(C.unitNet, P.unitNet), f: `Giá bán TB ${short(C.asp)} ₫ · giữ lại ${pct(C.prodNet / C.nmv)}`, sp: seriesBy(o => o.prodNet), c: 'var(--c-blue)', tip: [['Giá bán TB/sp', money(C.asp)], ['Voucher shop TB/sp', money(C.units ? C.sh / C.units : 0)], ['Phí sàn TB/sp', money(C.units ? C.fee / C.units : 0)], ['Thực thu TB/sp', money(C.unitNet)]] }
   ];
   $('#biz').innerHTML = K.map((k, i) => `<div class="kpi ${k.cls || ''}" data-tip="${i}"><div class="kpi-l">${k.l}</div><div class="kpi-v">${vv(k.v)}</div>${C.days > 1 ? spark(k.sp, k.c, i) : ''}<div class="kpi-f">${badge(k.d)}<span>${k.f}</span></div></div>`).join('');
@@ -453,7 +460,7 @@ function renderWaterfall() {
   const n = C.nmv || 1;
   const steps = [
     { l: 'NMV', v: C.nmv, kind: 'base', note: 'Giá shop bán × số lượng' },
-    { l: 'Phí cố định', v: -C.fx, kind: 'fee' }, { l: 'Phí dịch vụ', v: -C.sv, kind: 'fee' }, { l: 'Phí xử lý giao dịch', v: -C.tx, kind: 'fee' }, { l: 'Phí dịch vụ PiShip', v: -C.pi, kind: 'fee' }, ...(C.af ? [{ l: 'Hoa hồng Affiliate', v: -C.af, kind: 'fee', note: C.affN + ' đơn qua Tiếp thị liên kết' }] : []),
+    { l: FL().fx, v: -C.fx, kind: 'fee' }, { l: FL().sv, v: -C.sv, kind: 'fee' }, { l: FL().tx, v: -C.tx, kind: 'fee' }, { l: FL().pi, v: -C.pi, kind: 'fee' }, ...(C.oth ? [{ l: FL().oth, v: -C.oth, kind: 'fee' }] : []), ...(C.af ? [{ l: FL().af, v: -C.af, kind: 'fee', note: C.affN + ' đơn qua Tiếp thị liên kết' }] : []),
     { l: 'Voucher shop', v: -C.sh, kind: 'promo' }, { l: 'Ads LF nạp tiền', v: -C.A.paid, kind: 'ads', note: C.A.free ? `Không gồm ${short(C.A.free)} ₫ Ads Shopee tặng` : '' },
     { l: 'NMV thực nhận', v: C.net, kind: 'total' },
     ...(C.cogs != null ? [{ l: 'Giá vốn (COGS)', v: -C.cogs, kind: 'cogs', note: `${short(COGS_UNIT[SHOP])} ₫ × ${C.units} sản phẩm` }, { l: 'Lợi nhuận gộp', v: C.gp, kind: 'total gp', note: `${pct(C.gp / (C.nmv || 1))} NMV · ${short(C.gp / (C.units || 1))} ₫/sản phẩm · chưa trừ thuế khoán, commission` }] : [])
@@ -486,16 +493,16 @@ function renderGroups() {
     mcard({ icon: ICON.sales, title: 'Hiệu suất bán hàng', color: 'var(--c-brand)', hero: { label: 'NMV', value: money(C.nmv), d: D(x => x.nmv) },
       viz: `<div class="quad"><div><b>${C.orders}</b><span>đơn hợp lệ</span></div><div><b>${C.units}</b><span>sản phẩm</span></div><div><b>${short(C.aov)}</b><span>AOV ₫/đơn</span></div><div><b>${short(C.asp)}</b><span>giá TB ₫/sp</span></div></div>`,
       rows: [{ k: 'GMV (gồm đơn hủy)', v: money(C.gmv), d: D(x => x.gmv) }, { k: 'NMV thực nhận', v: money(C.net), ratio: rp(C.net), d: D(x => x.net) }, { k: 'Thực thu TB / sản phẩm', v: money(C.unitNet), d: D(x => x.unitNet) }, { k: 'Đơn mua ≥ 2 sản phẩm', v: C.multiN + ' đơn', ratio: pct(C.multiRate), d: PT(x => x.multiRate) }] }),
-    mcard({ icon: ICON.fee, title: 'Chi phí sàn Shopee', color: 'var(--c-ads)', hero: { label: `Tổng phí sàn · ${pct(C.take)} NMV`, value: money(C.fee), d: D(x => x.fee, 1) },
-      viz: stackBar([{ l: 'Cố định', v: C.fx, c: 'var(--c-ads)' }, { l: 'Dịch vụ', v: C.sv, c: 'var(--c-warn-2)' }, { l: 'Xử lý GD', v: C.tx, c: 'var(--c-amber)' }, { l: 'PiShip', v: C.pi, c: 'var(--label-3)' }]),
-      rows: [{ k: 'Phí cố định', v: money(C.fx), ratio: rp(C.fx), d: D(x => x.fx, 1) }, { k: 'Phí dịch vụ', v: money(C.sv), ratio: rp(C.sv), d: D(x => x.sv, 1) }, { k: 'Phí xử lý giao dịch', v: money(C.tx), ratio: rp(C.tx), d: D(x => x.tx, 1) }, { k: 'Phí dịch vụ PiShip', v: money(C.pi), ratio: rp(C.pi), d: D(x => x.pi, 1) }, ...(C.af || (P && P.af) ? [{ k: `Hoa hồng Affiliate · ${C.affN} đơn`, v: money(C.af), ratio: rp(C.af), d: D(x => x.af, 1) }] : [])],
-      note: C.fxFreeN ? `${C.fxFreeN} đơn được Shopee để phí cố định ₫0 nên tỷ lệ chung thấp hơn. Ở các đơn có thu, phí cố định = ${pct(C.fxPos / C.fxBase)} giá bán sau voucher shop.` : '' }),
+    mcard({ icon: ICON.fee, title: 'Chi phí sàn', color: 'var(--c-ads)', hero: { label: `Tổng phí sàn · ${pct(C.take)} NMV`, value: money(C.fee), d: D(x => x.fee, 1) },
+      viz: stackBar([{ l: FL().s[0], v: C.fx, c: 'var(--c-ads)' }, { l: FL().s[1], v: C.sv, c: 'var(--c-warn-2)' }, { l: FL().s[2], v: C.tx, c: 'var(--c-amber)' }, { l: FL().s[3], v: C.pi, c: 'var(--label-3)' }, { l: 'Affiliate', v: C.af, c: 'var(--c-indigo)' }, { l: 'Khác', v: C.oth, c: 'var(--label-2)' }].filter(x => x.v || x.l !== 'Khác')),
+      rows: [{ k: FL().fx, v: money(C.fx), ratio: rp(C.fx), d: D(x => x.fx, 1) }, { k: FL().sv, v: money(C.sv), ratio: rp(C.sv), d: D(x => x.sv, 1) }, { k: FL().tx, v: money(C.tx), ratio: rp(C.tx), d: D(x => x.tx, 1) }, { k: FL().pi, v: money(C.pi), ratio: rp(C.pi), d: D(x => x.pi, 1) }, ...(C.af || (P && P.af) ? [{ k: `${FL().af} · ${C.affN} đơn`, v: money(C.af), ratio: rp(C.af), d: D(x => x.af, 1) }] : []), ...(C.oth ? [{ k: FL().oth, v: money(C.oth), ratio: rp(C.oth), d: D(x => x.oth, 1) }] : [])],
+      note: [C.ttEst ? `${C.ttEst} đơn TikTok chưa quyết toán: phí là số ước tính của TikTok, sẽ tự cập nhật khi quyết toán.` : '', S.pf !== 'tiktok' && C.fxFreeN ? `${C.fxFreeN} đơn được Shopee để phí cố định ₫0 nên tỷ lệ chung thấp hơn. Ở các đơn có thu, phí cố định = ${pct(C.fxPos / C.fxBase)} giá bán sau voucher shop.` : ''].filter(Boolean).join(' ') }),
     mcard({ icon: ICON.health, title: 'Sức khỏe đơn hàng', color: 'var(--c-bad)', hero: { label: 'Tỷ lệ hủy (trên tổng đơn đặt)', value: pct(C.cxRate), d: PT(x => x.cxRate, 1) },
       viz: stackBar([{ l: 'Đã giao', v: C.doneN, c: 'var(--c-good)' }, { l: 'Đang giao', v: C.shipN, c: 'var(--c-blue)' }, { l: 'Chờ xử lý', v: C.waitN, c: 'var(--c-warn)' }, { l: 'Hủy', v: C.cxN, c: 'var(--c-bad)' }]),
       rows: [{ k: 'Tổng đơn đặt', v: C.totalN + ' đơn', d: D(x => x.totalN) }, { k: 'Đơn hủy', v: C.cxN + ' đơn', ratio: pct(C.cxRate), d: D(x => x.cxN, 1) }, { k: 'Trả hàng / hoàn tiền', v: C.retN + ' đơn', ratio: pct(C.retRate), d: D(x => x.retN, 1) }, { k: 'Đã chốt doanh thu', v: C.finalN + ' đơn', ratio: pct(C.finalN / (C.orders || 1)) }, { k: 'Giao hỏa tốc', v: C.ok.some(o => o.exp !== null) ? C.ok.filter(o => o.exp).length + ' đơn' : '–', ratio: C.ok.some(o => o.exp !== null) ? pct(C.ok.filter(o => o.exp).length / (C.ok.filter(o => o.exp !== null).length || 1)) : null }] }),
     mcard({ icon: ICON.promo, title: 'Khuyến mãi', color: 'var(--c-indigo)', hero: { label: `Voucher shop (shop tự chi) · ${pct(C.sh / n)} NMV`, value: money(C.sh), d: D(x => x.sh, 1) },
-      viz: stackBar([{ l: 'Voucher shop', v: C.sh, c: 'var(--c-indigo)' }, { l: 'Voucher Shopee', v: C.pv, c: 'var(--c-teal)' }]),
-      rows: [{ k: 'NMV từ Flash Sale', v: money(sum(C.ok.filter(o => o.src === 'fs'), o => o.v)), ratio: rp(sum(C.ok.filter(o => o.src === 'fs'), o => o.v)) }, { k: 'Voucher shop (shop trả)', v: money(C.sh), ratio: rp(C.sh), d: D(x => x.sh, 1) }, { k: 'Voucher & trợ giá Shopee (sàn trả)', v: money(C.pv), ratio: rp(C.pv), d: D(x => x.pv) }, { k: 'Giảm giá so giá niêm yết', v: money(C.promo), ratio: rp(C.promo), d: D(x => x.promo), cls: 'dim' }],
+      viz: stackBar([{ l: 'Voucher shop', v: C.sh, c: 'var(--c-indigo)' }, { l: 'Voucher sàn', v: C.pv, c: 'var(--c-teal)' }]),
+      rows: [{ k: 'NMV từ Flash Sale', v: money(sum(C.ok.filter(o => o.src === 'fs'), o => o.v)), ratio: rp(sum(C.ok.filter(o => o.src === 'fs'), o => o.v)) }, { k: 'Voucher shop (shop trả)', v: money(C.sh), ratio: rp(C.sh), d: D(x => x.sh, 1) }, { k: 'Voucher & trợ giá sàn (sàn trả)', v: money(C.pv), ratio: rp(C.pv), d: D(x => x.pv) }, { k: 'Giảm giá so giá niêm yết', v: money(C.promo), ratio: rp(C.promo), d: D(x => x.promo), cls: 'dim' }],
       note: 'Giảm giá so với giá niêm yết đã nằm trong giá bán (NMV) nên không trừ thêm. Chỉ voucher shop là chi phí.' }),
     mcard({ icon: ICON.ads, title: 'Marketing & Ads', color: 'var(--c-blue)', hero: { label: `Tổng chi phí Ads chạy · trong đó LF nạp ${money(C.A.paid)} (${pct(C.A.paid / n)} NMV)`, value: money(C.A.cost), d: D(x => x.A.cost, 1) },
       viz: stackBar([{ l: 'Ads LF nạp', v: C.A.paid, c: 'var(--c-blue)' }, { l: 'Ads Shopee tặng', v: C.A.free, c: 'var(--c-good)' }]),
@@ -503,6 +510,11 @@ function renderGroups() {
       note: 'Chỉ phần Ads LF nạp tiền mới trừ vào NMV thực nhận. Voucher shop nằm ở thẻ Khuyến mãi.' }),
     reviewMiniCard()
   ];
+  if (S.pf === 'tiktok') { // Ads và đánh giá hiện chỉ lấy từ Shopee → không hiện số 0 gây hiểu nhầm
+    const na = (icon, title, color, txt) => `<article class="mcard na" style="--c:${color}"><header><span class="mi">${icon}</span><h3>${title}</h3></header><p class="mcard-na">${txt}</p></article>`;
+    cards[4] = na(ICON.ads, 'Marketing & Ads', 'var(--c-blue)', 'Chưa kết nối TikTok Ads. Số Ads ở dashboard hiện chỉ là Shopee Ads — chọn "Tất cả" hoặc "Shopee" để xem.');
+    cards[5] = na(ICON.star, 'Khách hàng', 'var(--c-amber)', 'Chưa lấy đánh giá TikTok Shop. Đánh giá hiện có là của Shopee — chọn "Tất cả" hoặc "Shopee" để xem.');
+  }
   $('#groups').innerHTML = cards.join('');
 }
 function reviewMiniCard() {
@@ -1060,7 +1072,7 @@ function renderOrders() {
     page.map((o, i) => `<tr data-tip="${i}"><td class="sn">${esc(o.sn)}${o.pf === 'tiktok' ? '<span class="pf-tag">TikTok</span>' : ''}</td><td>${fmtT(o.t)}</td><td><span class="status ${o.cls}">${esc(o.s || '—')}</span></td><td>${(() => { const c = carTxt(o); return c.length ? `<span class="cell2">${esc(c[0])}${c[1] ? `<em>${esc(c[1])}</em>` : ''}</span>` : '–'; })()}</td><td>${o.tp ? `<b>${fmtTs(o.tp)}</b>` : pickupTxt(o) ? `<span class="muted">${esc(pickupTxt(o))}</span>` : '–'}</td><td><span class="cell2">${esc(o.ward)}<em>${esc(o.prov)}</em></span></td><td>${esc(o.sku)} <span class="muted">${esc(o.m)}</span></td><td class="r">${o.q}</td><td class="r">${o.cx ? '<s class="muted">' + full(o.v) + '</s>' : full(o.v)}</td><td class="r">${o.cx ? '–' : full(o.fee)}</td><td class="r">${o.cx || !o.sh ? '–' : full(o.sh)}</td><td class="r"><b>${o.cx ? '–' : full(o.prodNet)}</b></td><td class="r">${o.cx ? '–' : full(o.income)}${o.cx ? '' : o.fin ? '<em class="tag ok">đã chốt</em>' : '<em class="tag">ước tính</em>'}</td></tr>`).join('') + '</tbody></table>'
     : '<p class="empty-note">Không có đơn khớp bộ lọc.</p>';
   bindTips($('#ordersTable'), i => { const o = page[+i]; if (o.cx) return `<b>${esc(o.sn)}</b><div class="tr"><span>Đơn đã hủy, không tính NMV</span></div>`;
-    return `<b>${esc(o.sn)} · ${o.q} × ${money(o.p)}</b>` + tipRows([o.chan ? ['Vận chuyển', esc(o.chan) + (o.exp ? ' · hỏa tốc' : '')] : null, ['Nguồn giá', (SRC[o.src] || ['TikTok Shop'])[0] + (o.discName ? ' · ' + esc(o.discName) : '')], ['NMV', money(o.v)], ['Phí cố định', '−' + full(o.fx) + ' · ' + pct(o.fx / o.v)], ['Phí dịch vụ', '−' + full(o.sv) + ' · ' + pct(o.sv / o.v)], ['Phí xử lý GD', '−' + full(o.tx) + ' · ' + pct(o.tx / o.v)], ['PiShip', '−' + full(o.pi)], o.af ? ['Hoa hồng Tiếp thị liên kết', '−' + full(o.af) + ' · ' + pct(o.af / o.v)] : null, ['Voucher shop', '−' + full(o.sh)],
+    return `<b>${esc(o.sn)} · ${o.q} × ${money(o.p)}</b>` + tipRows([o.chan ? ['Vận chuyển', esc(o.chan) + (o.exp ? ' · hỏa tốc' : '')] : null, ['Nguồn giá', (SRC[o.src] || ['TikTok Shop'])[0] + (o.discName ? ' · ' + esc(o.discName) : '')], ['NMV', money(o.v)], [FL(o.pf).fx, '−' + full(o.fx) + ' · ' + pct(o.fx / o.v)], [FL(o.pf).sv, '−' + full(o.sv) + ' · ' + pct(o.sv / o.v)], [FL(o.pf).tx, '−' + full(o.tx) + ' · ' + pct(o.tx / o.v)], [FL(o.pf).pi, '−' + full(o.pi)], o.af ? [FL(o.pf).af, '−' + full(o.af) + ' · ' + pct(o.af / o.v)] : null, o.oth ? [FL(o.pf).oth, '−' + full(o.oth)] : null, ['Voucher shop', '−' + full(o.sh)],
       ['= Thực thu sản phẩm', money(o.prodNet) + ' · ' + pct(o.prodNet / o.v)], o.shipNet ? ['Ship đi qua (khách trả/trợ giá)', (o.shipNet > 0 ? '+' : '') + full(o.shipNet)] : null, [o.pf === 'tiktok' ? 'TikTok chuyển' : 'Shopee chuyển', money(o.income) + (o.fin ? ' (đã chốt)' : ' (ước tính)')], o.recon != null ? ['Đối soát với Shopee', o.recon === 0 ? '✓ khớp' : 'lệch ' + full(o.recon)] : null]); }, 'tbody tr');
   $$('#ordersTable th[data-sort]').forEach(h => h.addEventListener('click', () => { const k = h.dataset.sort; S.dir = S.sort === k ? -S.dir : -1; S.sort = k; renderOrders(); }));
   $('#pager').innerHTML = rows.length > PAGE ? `<span>${S.page * PAGE + 1}–${Math.min(rows.length, (S.page + 1) * PAGE)} / ${rows.length} đơn</span><div><button class="btn-ghost sm" data-pg="-1" ${S.page ? '' : 'disabled'}>Trước</button><button class="btn-ghost sm" data-pg="1" ${S.page < pages - 1 ? '' : 'disabled'}>Sau</button></div>` : `<span>${rows.length} đơn</span>`;

@@ -16,6 +16,15 @@ window.TT = (() => {
   const MAIN = { 100: 'Chờ thanh toán', 102: 'Đã hoàn tất', 103: 'Đã hoàn tất', 104: 'Đã hủy', 105: 'Giao không thành công' };
   const statusOf = o => { const s = (o.order_status_module || [])[0] || {}; if (s.main_order_status === 104) return 'Đã hủy'; return SUB[s.main_sub_order_status] || MAIN[s.main_order_status] || ('Trạng thái ' + s.main_order_status); };
   const CAR = { 'J&T Express': 'J&T', 'Giao Hàng Nhanh': 'GHN', 'SPX Express': 'SPX', 'Ninja Van': 'NJV', 'Viettel Post': 'VTP', 'BEST Express': 'BEST', 'Giao Hàng Tiết Kiệm': 'GHTK' };
+  // cây phân tích quyết toán của 1 đơn -> { id: số tiền } (theo item_id của TikTok)
+  async function breakdown(id, sid, settled) {
+    for (const st of settled ? [2, 1] : [1, 2]) {
+      try { const d = await post('/api/oec/pay/merchant/statement/view/order_breakdown', { breakdown_detail_type: 1, settle_status: st, trade_order_id: id }, sid);
+        if (!d || !d.breakdown_info) continue; const m = {}; const w = a => (a || []).forEach(n => { if (n.item_id) m[n.item_id] = num(n.amount); w(n.sub_item_list); }); w(d.breakdown_info);
+        m.net = num(d.total_net_amount); m.status = d.transaction_status; return m; } catch (e) {}
+    }
+    return null;
+  }
   async function run(onProgress = () => {}) {
     const sel = await post('/api/v1/seller/workbench/get_all_sellers', {});
     const g = Object.values((sel && sel.sellers_data) || {})[0] || {}, sm = ((g.global_seller || {}).seller_map || []).find(s => s.region === 'VN') || {};
@@ -34,17 +43,20 @@ window.TT = (() => {
       let fund = null; if (!cx) { try { fund = await post('/api/oec/pay/merchant/statement/view/trade_order_fund_orders', { trade_order_id: o.main_order_id }, sid); } catch (e) {} }
       const settled = fund && fund.settled_amount ? num(fund.settled_amount) : 0, toSettle = fund && fund.to_settle_amount ? num(fund.to_settle_amount) : 0;
       const fin = settled > 0 && toSettle === 0 ? 1 : 0;
+      const B = cx ? null : await breakdown(o.main_order_id, sid, fin);
+      const neg = k => B && B[k] != null ? -B[k] : null; // phí là số âm trong TikTok
       const items = sku.map(s => [s.seller_sku_name || '', s.quantity || 0, num(s.sku_unit_price), s.product_id || null, s.sku_id || null, '']);
       // NMV = giá shop bán sau giảm giá của shop (sub_total); sku_total_price đã trừ cả voucher TikTok nên quy đổi theo tỷ lệ
-      const raw = sku.reduce((a, s) => a + num(s.sku_total_price), 0), subT = num(P.sub_total) || raw, k = raw ? subT / raw : 1;
+      // NMV = Tổng phụ sau giảm giá của người bán (#310) — giá shop bán, chưa trừ giảm giá do TikTok tài trợ
+      const raw = sku.reduce((a, s) => a + num(s.sku_total_price), 0), subT = (B && B['310']) || num(P.sub_total) || raw, k = raw ? subT / raw : 1;
       const v = Math.round(subT), q = sku.reduce((a, s) => a + (s.quantity || 0), 0), pv = Math.max(0, Math.round(subT - num(P.grand_total)));
       items.forEach(it => { it[2] = Math.round(it[2] * k); });
       const car = (D.shipment_provider_info || {}).name || '';
       // cùng định dạng hàng như đơn Shopee (xem app.js prepare); [35] = nền tảng, [36] = thu nhập ước tính TikTok
       rows.push([String(o.main_order_id), +T.create_time, (o.order_status_module || [])[0] ? o.order_status_module[0].main_order_status : null, st, q, v, num(P.grand_total),
         sku.map(s => s.sku_name || '').join('/'), items[0] ? items[0][2] : 0, '', CAR[car] || car || null,
-        null, null, null, null, 0, pv, fin ? settled : null, sku.map(s => s.seller_sku_name || '').join('/'), 0, sku[0] ? sku[0].product_id : null, '',
-        null, null, null, fin, fin ? Math.max(0, v - settled) : null, '', (D.logistics_service_info || {}).logistics_service_name || '', 0, null, null, items, null, null, 'tiktok', toSettle || settled || null]);
+        neg('5065'), neg('265'), neg('279'), neg('6183'), 0, pv, fin ? settled : null, sku.map(s => s.seller_sku_name || '').join('/'), 0, sku[0] ? sku[0].product_id : null, '',
+        0, 0, 0, fin, B && B['51'] != null ? -B['51'] : (fin ? Math.max(0, v - settled) : null), '', (D.logistics_service_info || {}).logistics_service_name || '', 0, null, null, items, null, neg('113'), 'tiktok', (B && B.net) || toSettle || settled || null]);
       onProgress('Đơn TikTok: đã đọc ' + (i + 1) + ' / ' + all.length);
     }
     return { shopName, platform: 'tiktok', ttOrders: rows };
