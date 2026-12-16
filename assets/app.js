@@ -1153,7 +1153,7 @@ function renderDeliv() {
   const today = todayKey(); if (DELIV_DAY == null) DELIV_DAY = today - 1;
   $('#delivDate').value = keyToISO(DELIV_DAY);
   const os = delivOrders(DELIV_DAY), units = sum(os, o => o.q), nmv = sum(os, o => o.v), paid = sum(os, o => o.paid), ret = os.filter(o => o.ret).length;
-  $('#delivKpi').innerHTML = [[os.length, 'đơn giao thành công'], [units, 'sản phẩm'], [money(nmv), 'NMV (giá bán)'], [money(paid), 'khách thanh toán'], [ret, 'đơn có yêu cầu trả hàng']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  $('#delivKpi').innerHTML = [[os.length, 'đơn giao thành công'], [units, 'sản phẩm'], [money(nmv), 'NMV (giá bán)'], [money(nmv - sum(os, o => o.sh)), 'doanh thu hàng (sau voucher shop)'], [money(paid), 'khách thanh toán (gồm ship khách trả)'], [ret, 'đơn có yêu cầu trả hàng']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
   // 14 ngày tới ngày đang chọn — bấm cột để chọn ngày
   const days = []; for (let d = DELIV_DAY - 13; d <= DELIV_DAY; d++) days.push(d);
   const cnt = days.map(d => delivOrders(d).length);
@@ -1169,8 +1169,14 @@ function renderDeliv() {
 }
 function exportDelivCSV() {
   const os = delivOrders(DELIV_DAY), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
-  const head = ['Mã đơn', 'Nền tảng', 'Giờ giao thành công', 'Ngày đặt', 'Trạng thái', 'Trả hàng', 'SKU', 'Phân loại', 'SL', 'Đơn giá', 'NMV (giá bán)', 'Voucher shop', 'Voucher/trợ giá sàn', 'Khách thanh toán', 'Sàn chuyển', 'Đã chốt doanh thu', 'Tỉnh/thành', 'ĐVVC'];
-  const lines = os.map(o => [o.sn, o.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee', tsLabel(o.td), tsLabel(o.t), o.s, o.ret ? 'có' : '', o.sku, o.m, o.q, o.p, o.v, o.sh, o.pv, o.paid, o.income, o.fin ? 'có' : 'ước tính', o.prov, CARRIER_NAMES[o.car] || o.car].map(q).join(','));
+  // Khách thanh toán = Giá bán − Voucher shop − Voucher/trợ giá sàn + Phí ship khách trả (đúng số Shopee ghi ở đơn)
+  const head = ['Mã đơn', 'Nền tảng', 'Giờ giao thành công', 'Ngày đặt', 'Trạng thái', 'Trả hàng', 'SKU', 'Phân loại', 'SL', 'Đơn giá', 'Giá bán (NMV)', 'Voucher shop', 'Doanh thu hàng = Giá bán − Voucher shop', 'Voucher/trợ giá sàn (sàn trả)', 'Phí ship khách trả', 'Khách thanh toán', 'Sàn chuyển cho shop', 'Số tiền sàn chuyển', 'Tỉnh/thành', 'ĐVVC'];
+  const lines = os.map(o => [o.sn, o.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee', tsLabel(o.td), tsLabel(o.t), o.s, o.ret ? 'có' : '', o.sku, o.m, o.q, o.p, o.v, o.sh, o.v - o.sh, o.pv, o.sb || 0, o.paid, o.income, o.fin ? 'đã chốt' : 'ước tính (sàn chưa chốt)', o.prov, CARRIER_NAMES[o.car] || o.car].map(q).join(','));
+  const T = f => sum(os, f);
+  lines.push(['TỔNG ' + os.length + ' đơn', '', '', '', '', '', '', '', T(o => o.q), '', T(o => o.v), T(o => o.sh), T(o => o.v - o.sh), T(o => o.pv), T(o => o.sb || 0), T(o => o.paid), T(o => o.income), os.filter(o => !o.fin).length + ' đơn ước tính', '', ''].map(q).join(','));
+  const syncedAt = META.at ? tsLabel(META.at) : '';
+  lines.push('');
+  lines.push(q(`Ngày giao thành công ${dmy(DELIV_DAY)} (GMT+7), theo giờ đơn vị vận chuyển báo giao hàng thành công. Dữ liệu Shopee cập nhật lúc ${syncedAt}. "Sàn chuyển cho shop" có thể đổi khi Shopee chốt doanh thu.`));
   const blob = new Blob(['﻿' + [head.map(q).join(',')].concat(lines).join('\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${SHOPS[SHOP].slug}-giao-thanh-cong_${keyToISO(DELIV_DAY)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
