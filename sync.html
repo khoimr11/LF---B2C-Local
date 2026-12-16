@@ -46,7 +46,7 @@ button.ghost{background:transparent;color:var(--fg2);border:1px solid var(--sep)
     <a id="bm" style="display:inline-block;padding:10px 14px;border-radius:10px;background:#9a7fd0;color:#fff;font-weight:600;text-decoration:none;cursor:grab;width:max-content" href="javascript:(()=>{fetch('https://raw.githubusercontent.com/khoimr11/LF---B2C-Local/main/scripts/autorun.js?t='+Date.now()).then(r=>r.text()).then(t=>(0,eval)(t)).catch(e=>alert('Cập nhật dashboard: '+e))})()">⚡ Cập nhật dashboard</a>
     <p class="note">Không thấy thanh dấu trang thì bấm Ctrl+Shift+B.</p></section>
   <section class="card" id="apiCard"><h2>Tự động hằng ngày qua Shopee API (không cần mở máy)</h2>
-    <p class="note">GitHub tự lấy dữ liệu từ Shopee lúc <b>16:10</b> và <b>20:40</b> mỗi ngày. Chỉ cần thiết lập một lần cho mỗi shop; ủy quyền tối đa 365 ngày.</p>
+    <p class="note">Hẹn giờ đang tắt: bấm "Chạy ngay" (Run workflow) trên GitHub khi cần cập nhật. Chỉ cần thiết lập một lần cho mỗi shop; ủy quyền tối đa 365 ngày.</p>
     <div class="st"><span class="dot" id="dApi"></span><span id="sApi">Đang kiểm tra…</span></div>
     <label>Shop<select id="apiShop" style="height:42px;border-radius:10px;border:1px solid var(--sep);background:transparent;color:var(--fg);padding:0 10px;font:inherit"><option value="lf">Living Furniture</option><option value="nikon">Nikon Việt Nam</option></select></label>
     <label>Live Partner ID (trong Shopee Open Platform → App List → app của bạn)<input id="apiPid" inputmode="numeric" autocomplete="off" placeholder="ví dụ 2001234"></label>
@@ -227,7 +227,7 @@ $('#apiCopyKey').addEventListener('click', async () => { const shop = $('#apiSho
     const r = await fetch(ghUrl(CODEF(shop)), { method: 'PUT', headers: { ...tokH(), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'shopee: authorize ' + shop, content: b64e(new TextEncoder().encode(JSON.stringify(enc))), branch: 'main', ...(old ? { sha: old.sha } : {}) }) });
     if (!r.ok) throw new Error('GitHub ghi lỗi ' + r.status);
     log('Shopee đã ủy quyền shop ' + sid + '. GitHub đang hoàn tất kết nối (khoảng 1 phút)…');
-    for (let i = 0; i < 24; i++) { await new Promise(res => setTimeout(res, 10000)); const t = await apiStatus(); if (t && t.authorized_at > Date.now() / 1000 - 900) { log('Đã kết nối Shopee API cho ' + (t.shop_name || shop) + '. Từ giờ dashboard tự cập nhật lúc 16:10 và 20:40.'); return; } }
+    for (let i = 0; i < 24; i++) { await new Promise(res => setTimeout(res, 10000)); const t = await apiStatus(); if (t && t.authorized_at > Date.now() / 1000 - 900) { log('Đã kết nối Shopee API cho ' + (t.shop_name || shop) + '. Khi cần cập nhật, bấm Run workflow trên GitHub.'); return; } }
     log('Chưa thấy kết nối sau 4 phút — mở "Xem lịch sử chạy" để xem lỗi.');
   } catch (e) { log('Lỗi khi gửi mã ủy quyền: ' + e.message); }
 })();
