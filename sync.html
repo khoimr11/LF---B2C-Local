@@ -52,7 +52,7 @@ button.ghost{background:transparent;color:var(--fg2);border:1px solid var(--sep)
     <label>Live Partner ID (trong Shopee Open Platform → App List → app của bạn)<input id="apiPid" inputmode="numeric" autocomplete="off" placeholder="ví dụ 2001234"></label>
     <button type="button" id="apiAuth">Ủy quyền shop trên Shopee</button>
     <p class="note">Bấm xong sẽ chuyển sang trang Shopee: đăng nhập <b>tài khoản chính của shop</b>, nhập mã OTP, chọn thời hạn 365 ngày rồi xác nhận. Shopee sẽ quay lại trang này và tự hoàn tất.</p>
-    <button type="button" class="ghost" id="apiCopyKey">Sao chép khóa dữ liệu của shop (cho secret LF_DATA_KEY / NIKON_DATA_KEY)</button>
+    <button type="button" class="ghost" id="apiCopyKey" style="height:auto;min-height:42px;padding:8px 12px">Sao chép khóa dữ liệu của shop (cho secret LF_DATA_KEY / NIKON_DATA_KEY)</button>
     <p class="note"><a href="https://github.com/khoimr11/LF---B2C-Local/settings/secrets/actions" target="_blank" rel="noopener">Mở trang GitHub Secrets</a> · <a href="https://github.com/khoimr11/LF---B2C-Local/actions/workflows/shopee-sync.yml" target="_blank" rel="noopener">Xem lịch sử chạy / Chạy ngay</a></p>
   </section>
   <section class="card"><h2>Nhật ký</h2><pre id="log">—</pre><button class="ghost" id="forget" type="button">Xóa khóa và mã khỏi trình duyệt này</button></section>
