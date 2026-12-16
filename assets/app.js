@@ -431,7 +431,7 @@ function render() {
   $('#activeFilters').innerHTML = filt.map(f => `<span>${esc(f)}</span>`).join('');
   $('#heroNote').textContent = (filt.length ? 'Đang lọc: ' + filt.join(' · ') + ' · ' : '') + `${C.orders} đơn hợp lệ · ${C.units} sản phẩm · ${C.cxN} đơn hủy`;
   syncControls();
-  [renderBiz, renderWaterfall, renderGroups, renderTarget, renderKpi, renderVideos, renderVL, renderChannels, renderDaily, renderMonthly, renderWeekday, renderColors, renderPfMix, renderTypeMix, renderPrice, renderMulti, renderSku,
+  [renderBiz, renderWaterfall, renderGroups, renderTarget, renderKpi, renderVideos, renderVL, renderChannels, renderDaily, renderMonthly, renderWeekday, renderColors, renderPfMix, renderDeliv, renderTypeMix, renderPrice, renderMulti, renderSku,
    renderSkus, renderPromos, renderRegion, renderProv, renderWard, renderHour, renderCarrier, renderExpress, renderReviews, renderAds, renderOrders].forEach(f => { try { f(); } catch (e) { console.error(f.name, e); } });
   if (SHOP !== 'lf') relabel();
 }
@@ -1120,6 +1120,9 @@ function bind() {
   $('#skuFind').addEventListener('keydown', e => { if (e.key === 'Enter') { const sel = $('#skuSel'); if (sel.options.length > 1) { S.sku = sel.options[1].value; sel.value = S.sku; S.page = 0; render(); } } });
   $('#regionSel').addEventListener('change', e => { S.region = e.target.value; S.page = 0; render(); });
   $('#carrierSel').addEventListener('change', e => { S.carrier = e.target.value; S.page = 0; render(); });
+  $('#delivDate').addEventListener('change', e => { if (e.target.value) { DELIV_DAY = Math.floor(Date.parse(e.target.value + 'T00:00:00Z') / 1000 / DAY); renderDeliv(); } });
+  $$('#delivCard [data-d]').forEach(b => b.addEventListener('click', () => { DELIV_DAY = todayKey() + +b.dataset.d; renderDeliv(); }));
+  $('#delivCsv').addEventListener('click', exportDelivCSV);
   $('#pfSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPf(b.dataset.pf); });
   $('#resetFilters').addEventListener('click', () => { Object.assign(S, { sku: '', region: '', carrier: '', pf: '', hour: null, prov: '', q: '', status: '', page: 0 }); store.set('lf-pf-' + SHOP, ''); $('#orderSearch').value = ''; $('#skuFind').value = ''; fillSkuSel(''); $$('#statusSeg button').forEach(b => b.classList.toggle('on', !b.dataset.s)); render(); });
   $('#clearHour').addEventListener('click', () => { S.hour = null; render(); });
@@ -1142,6 +1145,35 @@ function bind() {
 }
 function openSheet() { $('#sidebar').classList.add('open'); $('#scrim').hidden = false; }
 function closeSheet() { $('#sidebar').classList.remove('open'); $('#scrim').hidden = true; }
+/* ---------- đơn giao thành công theo ngày (cho kế toán xuất hoá đơn) ---------- */
+let DELIV_DAY = null;
+const delivOrders = day => ORDERS.filter(o => !o.cx && o.td && dayKey(o.td) === day && (!S.pf || o.pf === S.pf)).sort((a, b) => a.td - b.td);
+function renderDeliv() {
+  const card = $('#delivCard'); if (!card) return;
+  const today = todayKey(); if (DELIV_DAY == null) DELIV_DAY = today - 1;
+  $('#delivDate').value = keyToISO(DELIV_DAY);
+  const os = delivOrders(DELIV_DAY), units = sum(os, o => o.q), nmv = sum(os, o => o.v), paid = sum(os, o => o.paid), ret = os.filter(o => o.ret).length;
+  $('#delivKpi').innerHTML = [[os.length, 'đơn giao thành công'], [units, 'sản phẩm'], [money(nmv), 'NMV (giá bán)'], [money(paid), 'khách thanh toán'], [ret, 'đơn có yêu cầu trả hàng']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
+  // 14 ngày tới ngày đang chọn — bấm cột để chọn ngày
+  const days = []; for (let d = DELIV_DAY - 13; d <= DELIV_DAY; d++) days.push(d);
+  const cnt = days.map(d => delivOrders(d).length);
+  colChart($('#delivChart'), { labels: days.map(dm), series: [{ vals: cnt, color: 'var(--c-teal)' }], yFmt: full, barLabel: v => v ? full(v) : '', height: 170, aria: 'Đơn giao thành công 14 ngày',
+    tipFn: i => `<b>${dmy(days[i])}</b>` + tipRows([['Giao thành công', cnt[i] + ' đơn'], ['Bấm để xem danh sách', '']]), onClick: i => { DELIV_DAY = days[i]; renderDeliv(); } });
+  const syncedAt = META.at ? new Date((META.at + TZ) * 1000) : null, endOfDay = (DELIV_DAY + 1) * DAY - TZ;
+  $('#delivNote').innerHTML = [`Ngày ${dmy(DELIV_DAY)}: ${os.length} đơn${S.pf ? ' · đang lọc ' + (S.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee') : ''}.`,
+    META.at && META.at < endOfDay ? `<b>Lưu ý:</b> dữ liệu cập nhật lúc ${p2(syncedAt.getUTCHours())}:${p2(syncedAt.getUTCMinutes())} ${p2(syncedAt.getUTCDate())}/${p2(syncedAt.getUTCMonth() + 1)} — đơn giao sau giờ này chưa có, bấm ⚡ Cập nhật dữ liệu rồi xem lại.` : '',
+    ORDERS.some(o => o.pf === 'tiktok') ? 'Đơn TikTok chưa có giờ giao thành công nên chưa tính ở đây.' : ''].filter(Boolean).join(' ');
+  $('#delivTable').innerHTML = os.length ? `<table class="orders-table"><thead><tr><th>Mã đơn</th><th>Giao thành công</th><th>Ngày đặt</th><th>Sản phẩm</th><th class="r">SL</th><th class="r">NMV</th><th class="r">Khách trả</th><th>Vận chuyển</th><th>Trạng thái</th></tr></thead><tbody>` +
+    os.map(o => `<tr><td class="sn">${esc(o.sn)}${o.pf === 'tiktok' ? '<span class="pf-tag">TikTok</span>' : ''}</td><td><b>${fmtTs(o.td)}</b></td><td>${fmtTs(o.t)}</td><td><span class="cell2">${esc(o.sku)}<em>${esc(o.m)}</em></span></td><td class="r">${o.q}</td><td class="r"><b>${full(o.v)}</b></td><td class="r">${full(o.paid)}</td><td>${esc(CARRIER_NAMES[o.car] || o.car || '–')}</td><td>${esc(o.s)}${o.ret ? ' · <span class="bad">trả hàng</span>' : ''}</td></tr>`).join('') + '</tbody></table>'
+    : '<p class="empty-note">Không có đơn giao thành công trong ngày này.</p>';
+}
+function exportDelivCSV() {
+  const os = delivOrders(DELIV_DAY), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const head = ['Mã đơn', 'Nền tảng', 'Giờ giao thành công', 'Ngày đặt', 'Trạng thái', 'Trả hàng', 'SKU', 'Phân loại', 'SL', 'Đơn giá', 'NMV (giá bán)', 'Voucher shop', 'Voucher/trợ giá sàn', 'Khách thanh toán', 'Sàn chuyển', 'Đã chốt doanh thu', 'Tỉnh/thành', 'ĐVVC'];
+  const lines = os.map(o => [o.sn, o.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee', tsLabel(o.td), tsLabel(o.t), o.s, o.ret ? 'có' : '', o.sku, o.m, o.q, o.p, o.v, o.sh, o.pv, o.paid, o.income, o.fin ? 'có' : 'ước tính', o.prov, CARRIER_NAMES[o.car] || o.car].map(q).join(','));
+  const blob = new Blob(['﻿' + [head.map(q).join(',')].concat(lines).join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${SHOPS[SHOP].slug}-giao-thanh-cong_${keyToISO(DELIV_DAY)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
 function exportCSV() {
   const rows = orderRows(), head = ['Mã đơn', 'Ngày đặt', 'Trạng thái', 'Phường/xã', 'Tỉnh/thành', 'Miền', 'SKU', 'Phân loại', 'SL', 'Giá bán', 'NMV', 'Khách trả', 'Phí cố định', 'Phí dịch vụ', 'Phí xử lý GD', 'PiShip', 'Hoa hồng Affiliate', 'Tổng phí sàn', 'Voucher shop', 'Voucher Shopee', 'Thực thu sản phẩm', 'Ship đi qua', 'Shopee chuyển', 'Đã chốt', 'Đối soát', 'ĐVVC', 'Kênh vận chuyển', 'Shipper lấy hàng lúc', 'Hẹn lấy hàng', 'Giao thành công lúc'];
   const q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';

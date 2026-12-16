@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
-<link rel="stylesheet" href="assets/styles.css?v=37">
+<link rel="stylesheet" href="assets/styles.css?v=38">
 </head>
 <body>
 
@@ -325,6 +325,16 @@
       <!-- ===== Orders ===== -->
       <section id="orders" class="sec">
         <div class="sec-h big"><h2>Đơn hàng</h2><span class="sec-sub" id="ordersSub"></span></div>
+        <div class="card" id="delivCard">
+          <div class="card-h">
+            <div><h3>Đơn giao thành công theo ngày</h3><p class="card-sub">Dùng để xuất hoá đơn đúng ngày: tính theo giờ đơn vị vận chuyển báo <b>giao hàng thành công</b> (GMT+7), không theo ngày đặt</p></div>
+            <div class="deliv-tools"><button class="btn-ghost sm" data-d="-1">Hôm qua</button><button class="btn-ghost sm" data-d="0">Hôm nay</button><input type="date" id="delivDate" aria-label="Ngày giao thành công"><button class="btn-ghost sm" id="delivCsv">Xuất CSV ngày này</button></div>
+          </div>
+          <div class="deliv-kpi" id="delivKpi"></div>
+          <div class="chart" id="delivChart"></div>
+          <p class="foot-note" id="delivNote"></p>
+          <div class="table-wrap" id="delivTable"></div>
+        </div>
         <div class="card">
           <div class="orders-tools">
             <input type="search" id="orderSearch" placeholder="Tìm mã đơn, phường, tỉnh, SKU…" aria-label="Tìm đơn">
@@ -361,7 +371,7 @@
 </div>
 
 <div class="tooltip" id="tooltip" role="status"></div>
-<script src="assets/app.js?v=37"></script>
+<script src="assets/app.js?v=38"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>
