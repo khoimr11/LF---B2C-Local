@@ -45,6 +45,16 @@ button.ghost{background:transparent;color:var(--fg2);border:1px solid var(--sep)
     <p class="note">Kéo nút dưới đây lên <b>thanh dấu trang</b> (bookmark bar) của Chrome, làm một lần cho mỗi profile. Muốn cập nhật thì mở Kênh Người Bán Shopee của shop (hoặc TikTok Shop của Nikon) rồi bấm dấu trang đó. Nó tự nhận shop, lấy dữ liệu và đẩy lên dashboard (LF khoảng 1–5 phút, Nikon có thể lâu hơn).</p>
     <a id="bm" style="display:inline-block;padding:10px 14px;border-radius:10px;background:#9a7fd0;color:#fff;font-weight:600;text-decoration:none;cursor:grab;width:max-content" href="javascript:(()=>{fetch('https://raw.githubusercontent.com/khoimr11/LF---B2C-Local/main/scripts/autorun.js?t='+Date.now()).then(r=>r.text()).then(t=>(0,eval)(t)).catch(e=>alert('Cập nhật dashboard: '+e))})()">⚡ Cập nhật dashboard</a>
     <p class="note">Không thấy thanh dấu trang thì bấm Ctrl+Shift+B.</p></section>
+  <section class="card" id="apiCard"><h2>Tự động hằng ngày qua Shopee API (không cần mở máy)</h2>
+    <p class="note">GitHub tự lấy dữ liệu từ Shopee lúc <b>16:10</b> và <b>20:40</b> mỗi ngày. Chỉ cần thiết lập một lần cho mỗi shop; ủy quyền tối đa 365 ngày.</p>
+    <div class="st"><span class="dot" id="dApi"></span><span id="sApi">Đang kiểm tra…</span></div>
+    <label>Shop<select id="apiShop" style="height:42px;border-radius:10px;border:1px solid var(--sep);background:transparent;color:var(--fg);padding:0 10px;font:inherit"><option value="lf">Living Furniture</option><option value="nikon">Nikon Việt Nam</option></select></label>
+    <label>Live Partner ID (trong Shopee Open Platform → App List → app của bạn)<input id="apiPid" inputmode="numeric" autocomplete="off" placeholder="ví dụ 2001234"></label>
+    <button type="button" id="apiAuth">Ủy quyền shop trên Shopee</button>
+    <p class="note">Bấm xong sẽ chuyển sang trang Shopee: đăng nhập <b>tài khoản chính của shop</b>, nhập mã OTP, chọn thời hạn 365 ngày rồi xác nhận. Shopee sẽ quay lại trang này và tự hoàn tất.</p>
+    <button type="button" class="ghost" id="apiCopyKey">Sao chép khóa dữ liệu của shop (cho secret LF_DATA_KEY / NIKON_DATA_KEY)</button>
+    <p class="note"><a href="https://github.com/khoimr11/LF---B2C-Local/settings/secrets/actions" target="_blank" rel="noopener">Mở trang GitHub Secrets</a> · <a href="https://github.com/khoimr11/LF---B2C-Local/actions/workflows/shopee-sync.yml" target="_blank" rel="noopener">Xem lịch sử chạy / Chạy ngay</a></p>
+  </section>
   <section class="card"><h2>Nhật ký</h2><pre id="log">—</pre><button class="ghost" id="forget" type="button">Xóa khóa và mã khỏi trình duyệt này</button></section>
 </main>
 <script>
@@ -177,6 +187,50 @@ $('#openShop').addEventListener('click', () => { shopWin = window.open('https://
 $('#bm').addEventListener('click', e => { e.preventDefault(); alert('Nút này cần KÉO lên thanh dấu trang, không bấm ở đây.\n\n1. Bấm Ctrl+Shift+B để hiện thanh dấu trang.\n2. Giữ chuột vào nút tím, kéo thả lên thanh dấu trang.\n3. Mở Kênh Người Bán Shopee rồi bấm dấu trang vừa tạo.'); });
 $('#forget').addEventListener('click', () => { ls.del('lf-key'); ls.del('lf-key-nikon'); ls.del('lf-gh'); log('Đã xóa khóa và mã'); refresh(); });
 refresh();
+
+// ---- Shopee Open API: ủy quyền shop, gửi mã một lần lên repo (đã mã hóa) để GitHub Actions đổi lấy token ----
+const TOKF = shop => 'data/shopee-token-' + shop + '.enc.json', CODEF = shop => 'data/shopee-auth-' + shop + '.enc.json';
+const ghUrl = f => 'https://api.github.com/repos/' + REPO + '/contents/' + f;
+async function ghGet(f) { const r = await fetch(ghUrl(f) + '?ref=main&t=' + Date.now(), { headers: tokH(), cache: 'no-store' }); if (r.status === 404) return null; if (!r.ok) throw new Error('GitHub đọc ' + f + ' lỗi ' + r.status); const j = await r.json(); return { sha: j.sha, file: JSON.parse(new TextDecoder().decode(b64d(j.content.replace(/\n/g, '')))) }; }
+async function apiStatus() {
+  const shop = $('#apiShop').value; $('#apiPid').value = ls.get('lf-shopee-pid') || '';
+  if (!ls.get('lf-gh') || !ls.get(KN(shop))) { $('#sApi').textContent = 'Cần khóa dữ liệu và mã GitHub (mục 1, 2) trước'; $('#dApi').classList.remove('on'); return null; }
+  try { const g = await ghGet(TOKF(shop)); if (!g) { $('#sApi').textContent = 'Chưa kết nối Shopee API cho shop này'; $('#dApi').classList.remove('on'); return null; }
+    const t = await decrypt(g.file, b64d(ls.get(KN(shop)))), d = x => x ? new Date(x * 1000).toLocaleDateString('vi-VN') : '?';
+    $('#sApi').textContent = 'Đã kết nối ' + (t.shop_name || ('shop ' + t.shop_id)) + ' · ủy quyền đến ' + d(t.auth_exp) + ' · làm mới token lần cuối ' + new Date((t.access_exp - 14400) * 1000).toLocaleString('vi-VN');
+    $('#dApi').classList.add('on'); return t; } catch (e) { $('#sApi').textContent = 'Không đọc được trạng thái: ' + e.message; return null; }
+}
+$('#apiShop').addEventListener('change', apiStatus);
+$('#apiAuth').addEventListener('click', () => {
+  const shop = $('#apiShop').value, pid = $('#apiPid').value.trim();
+  if (!/^\d{4,}$/.test(pid)) { log('Nhập Live Partner ID (chỉ gồm số)'); return; }
+  if (!ls.get('lf-gh') || !ls.get(KN(shop))) { log('Cần khóa dữ liệu của shop và mã GitHub trước'); return; }
+  ls.set('lf-shopee-pid', pid);
+  const st = shop + '.' + b64e(crypto.getRandomValues(new Uint8Array(12))).replace(/[^A-Za-z0-9]/g, '');
+  ls.set('lf-shopee-state', st);
+  const back = location.origin + location.pathname;
+  location.href = 'https://open.shopee.com/auth?' + new URLSearchParams({ partner_id: pid, auth_type: 'seller', redirect_uri: back, response_type: 'code', state: st });
+});
+$('#apiCopyKey').addEventListener('click', async () => { const shop = $('#apiShop').value, k = ls.get(KN(shop)); if (!k) { log('Chưa có khóa dữ liệu của shop ' + shop); return; }
+  try { await navigator.clipboard.writeText(k); log('Đã sao chép khóa dữ liệu ' + shop + ' — dán vào secret ' + (shop === 'lf' ? 'LF_DATA_KEY' : 'NIKON_DATA_KEY') + ' trên GitHub'); } catch (e) { log('Không sao chép được: ' + e.message); } });
+(async () => {
+  const q = new URLSearchParams(location.search), code = q.get('code'), sid = q.get('shop_id'), st = q.get('state');
+  if (!code) { apiStatus(); return; }
+  history.replaceState(null, '', location.pathname);
+  const want = ls.get('lf-shopee-state'); ls.del('lf-shopee-state');
+  if (!sid) { log('Shopee trả về mã nhưng không có shop_id — hãy đăng nhập bằng tài khoản shop (không phải tài khoản phụ) rồi ủy quyền lại'); return; }
+  if (!want || (st && st !== want)) { log('Mã ủy quyền không khớp phiên bấm nút trên trang này — bỏ qua để an toàn. Bấm "Ủy quyền shop trên Shopee" lại.'); return; }
+  const shop = want.split('.')[0]; $('#apiShop').value = shop;
+  try {
+    const raw = b64d(ls.get(KN(shop))), old = await ghGet(CODEF(shop)), base = (await ghGet(FILES[shop])).file;
+    const enc = await encrypt({ code, shop_id: Number(sid), at: Math.floor(Date.now() / 1000) }, raw, base);
+    const r = await fetch(ghUrl(CODEF(shop)), { method: 'PUT', headers: { ...tokH(), 'Content-Type': 'application/json' }, body: JSON.stringify({ message: 'shopee: authorize ' + shop, content: b64e(new TextEncoder().encode(JSON.stringify(enc))), branch: 'main', ...(old ? { sha: old.sha } : {}) }) });
+    if (!r.ok) throw new Error('GitHub ghi lỗi ' + r.status);
+    log('Shopee đã ủy quyền shop ' + sid + '. GitHub đang hoàn tất kết nối (khoảng 1 phút)…');
+    for (let i = 0; i < 24; i++) { await new Promise(res => setTimeout(res, 10000)); const t = await apiStatus(); if (t && t.authorized_at > Date.now() / 1000 - 900) { log('Đã kết nối Shopee API cho ' + (t.shop_name || shop) + '. Từ giờ dashboard tự cập nhật lúc 16:10 và 20:40.'); return; } }
+    log('Chưa thấy kết nối sau 4 phút — mở "Xem lịch sử chạy" để xem lỗi.');
+  } catch (e) { log('Lỗi khi gửi mã ủy quyền: ' + e.message); }
+})();
 })();
 </script>
 </body>

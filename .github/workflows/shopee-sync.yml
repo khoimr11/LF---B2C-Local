@@ -1,0 +1,87 @@
+name: Shopee API sync
+
+# Chạy trên cloud của GitHub, không cần máy nào bật.
+# 20:40 và 16:10 giờ Việt Nam (GitHub có thể trễ vài phút so với giờ hẹn).
+on:
+  schedule:
+    - cron: '40 13 * * *'
+    - cron: '10 9 * * *'
+  push:
+    branches: [main]
+    paths: ['data/shopee-auth-*.enc.json']
+  workflow_dispatch:
+    inputs:
+      shop:
+        description: 'Shop'
+        type: choice
+        options: [lf, nikon]
+        default: lf
+      mode:
+        description: 'write = cập nhật dashboard, compare = chỉ so sánh với dữ liệu hiện có (không ghi)'
+        type: choice
+        options: [write, compare]
+        default: write
+
+permissions:
+  contents: write
+
+concurrency:
+  group: shopee-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      SHOPEE_PARTNER_ID: ${{ secrets.SHOPEE_PARTNER_ID }}
+      SHOPEE_PARTNER_KEY: ${{ secrets.SHOPEE_PARTNER_KEY }}
+      SHOPEE_HOST: ${{ vars.SHOPEE_HOST }}
+      LF_DATA_KEY: ${{ secrets.LF_DATA_KEY }}
+      NIKON_DATA_KEY: ${{ secrets.NIKON_DATA_KEY }}
+      SHOP: ${{ inputs.shop || 'lf' }}
+      MODE: ${{ inputs.mode || 'write' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Commit helper
+        run: |
+          git config user.name "shopee-sync[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          cat > /tmp/push.sh <<'EOF'
+          set -e
+          git add -A data/shopee-token-*.enc.json data/shopee-auth-*.enc.json data/data.enc.json data/nikon.enc.json 2>/dev/null || true
+          git diff --cached --quiet && exit 0
+          git commit -q -m "$1"
+          for i in 1 2 3 4 5; do git pull -q --rebase origin main && git push -q origin HEAD:main && exit 0; sleep $((i*3)); done
+          exit 1
+          EOF
+          chmod +x /tmp/push.sh
+
+      - name: Đổi mã ủy quyền lấy token
+        if: github.event_name == 'push'
+        run: |
+          for f in data/shopee-auth-*.enc.json; do
+            [ -f "$f" ] || continue
+            s=$(basename "$f" .enc.json); s=${s#shopee-auth-}
+            node scripts/shopee-open.mjs exchange "$s"
+          done
+          /tmp/push.sh "shopee: connect shop"
+
+      - name: Làm mới token
+        if: github.event_name != 'push'
+        id: refresh
+        run: |
+          if [ ! -f "data/shopee-token-$SHOP.enc.json" ]; then echo "Chưa kết nối shop $SHOP — bỏ qua." >> $GITHUB_STEP_SUMMARY; echo "skip=1" >> $GITHUB_OUTPUT; exit 0; fi
+          node scripts/shopee-open.mjs refresh "$SHOP"
+          # refresh_token chỉ dùng được một lần: lưu ngay trước khi làm gì khác
+          /tmp/push.sh "shopee: refresh token"
+
+      - name: Lấy dữ liệu và cập nhật dashboard
+        if: github.event_name != 'push' && steps.refresh.outputs.skip != '1'
+        run: |
+          node scripts/shopee-open.mjs sync "$SHOP" "$MODE"
+          if [ "$MODE" = "write" ]; then /tmp/push.sh "data: $SHOP Shopee API sync $(TZ=Asia/Ho_Chi_Minh date '+%Y-%m-%d %H:%M') GMT+7"; fi
