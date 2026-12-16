@@ -1170,13 +1170,13 @@ function renderDeliv() {
 function exportDelivCSV() {
   const os = delivOrders(DELIV_DAY), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   // Khách thanh toán = Giá bán − Voucher shop − Voucher/trợ giá sàn + Phí ship khách trả (đúng số Shopee ghi ở đơn)
-  const head = ['Mã đơn', 'Nền tảng', 'Giờ giao thành công', 'Ngày đặt', 'Trạng thái', 'Trả hàng', 'SKU', 'Phân loại', 'SL', 'Đơn giá', 'Giá bán (NMV)', 'Voucher shop', 'Doanh thu hàng = Giá bán − Voucher shop', 'Voucher/trợ giá sàn (sàn trả)', 'Phí ship khách trả', 'Khách thanh toán', 'Sàn chuyển cho shop', 'Số tiền sàn chuyển', 'Tỉnh/thành', 'ĐVVC'];
+  const head = ['Mã đơn', 'Nền tảng', 'Giờ giao thành công', 'Ngày đặt', 'Trạng thái', 'Trả hàng', 'SKU', 'Phân loại', 'SL', 'Đơn giá', 'Giá bán (NMV)', 'Voucher shop', 'Doanh thu hàng = Giá bán − Voucher shop', 'Voucher/trợ giá sàn (sàn trả)', 'Phí ship khách trả', 'Khách thanh toán', 'Số tiền sàn chuyển cho shop', 'Trạng thái chốt doanh thu', 'Tỉnh/thành', 'ĐVVC'];
   const lines = os.map(o => [o.sn, o.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee', tsLabel(o.td), tsLabel(o.t), o.s, o.ret ? 'có' : '', o.sku, o.m, o.q, o.p, o.v, o.sh, o.v - o.sh, o.pv, o.sb || 0, o.paid, o.income, o.fin ? 'đã chốt' : 'ước tính (sàn chưa chốt)', o.prov, CARRIER_NAMES[o.car] || o.car].map(q).join(','));
   const T = f => sum(os, f);
   lines.push(['TỔNG ' + os.length + ' đơn', '', '', '', '', '', '', '', T(o => o.q), '', T(o => o.v), T(o => o.sh), T(o => o.v - o.sh), T(o => o.pv), T(o => o.sb || 0), T(o => o.paid), T(o => o.income), os.filter(o => !o.fin).length + ' đơn ước tính', '', ''].map(q).join(','));
   const syncedAt = META.at ? tsLabel(META.at) : '';
   lines.push('');
-  lines.push(q(`Ngày giao thành công ${dmy(DELIV_DAY)} (GMT+7), theo giờ đơn vị vận chuyển báo giao hàng thành công. Dữ liệu Shopee cập nhật lúc ${syncedAt}. "Sàn chuyển cho shop" có thể đổi khi Shopee chốt doanh thu.`));
+  lines.push(q(`Ngày giao thành công ${dmy(DELIV_DAY)} (GMT+7), theo giờ đơn vị vận chuyển báo giao hàng thành công. Dữ liệu Shopee cập nhật lúc ${syncedAt}. "Số tiền sàn chuyển cho shop" của đơn ước tính có thể đổi khi Shopee chốt doanh thu.`));
   const blob = new Blob(['﻿' + [head.map(q).join(',')].concat(lines).join('\n')], { type: 'text/csv;charset=utf-8' });
   const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${SHOPS[SHOP].slug}-giao-thanh-cong_${keyToISO(DELIV_DAY)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
