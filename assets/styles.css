@@ -331,6 +331,7 @@ th.sortable { cursor: pointer; user-select: none; }
 th.sortable:hover { color: var(--label); }
 table.click tbody tr { cursor: pointer; }
 table.click tbody tr:hover td, .otable tbody tr.hov td { background: var(--fill-2); }
+tr.sel { display: table-row; }
 tr.sel td { background: var(--c-brand-soft); }
 .ptable tr.hl td { background: var(--c-brand-soft); }
 .ptable tr.total td { border-top: 1px solid var(--sep); background: var(--card-2); }
