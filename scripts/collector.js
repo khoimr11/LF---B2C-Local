@@ -1,3 +1,7 @@
+// LƯU Ý: bản thực sự chạy là bản rút gọn trong SYNC_TASK.md (bookmark ⚡ và tác vụ hằng ngày đều tải từ đó).
+// Bản đó đã có thêm (12/2026): lấy danh sách đơn 100 đơn/lần; bỏ qua đơn đã chốt hẳn (LG.skip({ids, sns}) — LF Sync gửi sang);
+// gọi song song 10 luồng cho chi tiết đơn và phí; chạy danh mục/Ads/sổ Ads/đánh giá/khuyến mãi/Live-Video song song với phần đơn;
+// ghi thêm order_id ở cột 42 để lần sau bỏ qua nhanh hơn. Sửa logic thì sửa ở SYNC_TASK.md.
 // Living Furniture · Shopee collector
 // Run inside a signed-in https://banhang.shopee.vn tab (Claude in Chrome javascript_tool).
 //   LG.start(ORDER_DAYS, FEE_DAYS)  -> starts in background, returns 'started'
