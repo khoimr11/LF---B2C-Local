@@ -123,7 +123,7 @@ addEventListener('message', async e => {
   // danh sách đơn đã chốt hẳn (hủy, hoặc Hoàn thành: hết hạn trả hàng + Shopee đã chốt doanh thu) để bộ lấy dữ liệu bỏ qua, chỉ lấy đơn còn thay đổi
   if (e.data.type === 'lfsync-skip-req') { let out = { ids: [], sns: [] };
     try { const shop = FILES[e.data.shop] ? e.data.shop : null; if (shop && ls.get(KN(shop))) { const { file } = await getFile(shop), data = await decrypt(file, b64d(ls.get(KN(shop))));
-      (data.orders || []).forEach(r => { if (r[39] == null) return; const done = r[2] === 5 || /hủy/i.test(r[3] || '') || (r[2] === 4 && r[25] === 1 && /^Đã giao$/.test(r[3] || '')); // 'Đã nhận được hàng' còn hạn trả hàng nên chưa chốt if (!done) return; if (r[42]) out.ids.push(String(r[42])); else out.sns.push(r[0]); }); } } catch (x) { log('Không đọc được danh sách đơn đã chốt: ' + x.message); }
+      (data.orders || []).forEach(r => { if (r[39] == null) return; const done = r[2] === 5 || /hủy/i.test(r[3] || '') || (r[2] === 4 && r[25] === 1 && /^Đã giao$/.test(r[3] || '')); /* 'Đã nhận được hàng' còn hạn trả hàng nên chưa chốt */ if (!done) return; if (r[42]) out.ids.push(String(r[42])); else out.sns.push(r[0]); }); } } catch (x) { log('Không đọc được danh sách đơn đã chốt: ' + x.message); }
     e.source.postMessage({ type: 'lfsync-skip', ...out }, e.origin); return; }
   if (e.data.type === 'lfsync-ping') { e.source.postMessage({ type: 'lfsync-pong' }, e.origin); return; }
   if (e.data.type !== 'lfsync-pack') return;
