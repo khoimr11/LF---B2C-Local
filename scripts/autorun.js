@@ -33,12 +33,19 @@
     // 3. Collector (cùng bản với tác vụ hằng ngày)
     const md = await (await fetch('https://raw.githubusercontent.com/khoimr11/LF---B2C-Local/main/SYNC_TASK.md?t=' + Date.now())).text();
     (0, eval)(md.split('```js\n')[1].split('\n```')[0]);
+    // hỏi LF Sync danh sách đơn đã chốt hẳn để bỏ qua (nhanh hơn nhiều); không trả lời thì lấy đầy đủ như cũ
+    say('Shop: ' + name + '\nĐang lấy danh sách đơn đã chốt…');
+    const shopKey = /living/i.test(name) ? 'lf' : 'nikon'; let skip = null;
+    const onSkip = e => { if (e.origin === ORIGIN && e.data && e.data.type === 'lfsync-skip') skip = e.data; }; addEventListener('message', onSkip);
+    for (let i = 0; i < 40 && !skip; i++) { try { target.postMessage({ type: 'lfsync-skip-req', shop: shopKey }, ORIGIN); } catch (x) {} await sleep(500); }
+    removeEventListener('message', onSkip);
+    if (skip && window.LG.skip) window.LG.skip(skip);
     window.LG.start(60, 60);
     const t0 = Date.now(); let st = {};
     while (true) {
-      await sleep(4000); st = JSON.parse(window.LG.status());
-      const min = Math.round((Date.now() - t0) / 60000);
-      say('Shop: ' + name + '\nĐang lấy: ' + st.phase + ' · ' + st.orders + ' đơn · phí ' + st.fees + ' · ' + min + ' phút\nĐừng đóng tab này và tab "LF Sync".');
+      await sleep(1500); st = JSON.parse(window.LG.status());
+      const sec = Math.round((Date.now() - t0) / 1000);
+      say('Shop: ' + name + '\nĐang lấy: ' + st.phase + ' · ' + st.orders + ' đơn' + (st.skipped ? ' (bỏ qua ' + st.skipped + ' đơn đã chốt)' : '') + ' · phí ' + st.fees + ' · ' + sec + ' giây\nĐừng đóng tab này và tab "LF Sync".');
       if (st.phase === 'done') break;
       if (st.phase === 'error') throw new Error(st.err);
     }

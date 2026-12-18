@@ -120,6 +120,11 @@ addEventListener('message', async e => {
   if (!['https://banhang.shopee.vn', 'https://seller-vn.tiktok.com'].includes(e.origin) || !e.data || !e.source) return;
   // chỉ nhận từ tab Shopee do trang này mở, hoặc tab Shopee đã mở trang này (bookmark 1 chạm)
   if (e.source !== shopWin && e.source !== window.opener) return;
+  // danh sách đơn đã chốt hẳn (hủy, hoặc Hoàn thành: hết hạn trả hàng + Shopee đã chốt doanh thu) để bộ lấy dữ liệu bỏ qua, chỉ lấy đơn còn thay đổi
+  if (e.data.type === 'lfsync-skip-req') { let out = { ids: [], sns: [] };
+    try { const shop = FILES[e.data.shop] ? e.data.shop : null; if (shop && ls.get(KN(shop))) { const { file } = await getFile(shop), data = await decrypt(file, b64d(ls.get(KN(shop))));
+      (data.orders || []).forEach(r => { if (r[39] == null) return; const done = r[2] === 5 || /hủy/i.test(r[3] || '') || (r[2] === 4 && r[25] === 1 && /^Đã giao$/.test(r[3] || '')); // 'Đã nhận được hàng' còn hạn trả hàng nên chưa chốt if (!done) return; if (r[42]) out.ids.push(String(r[42])); else out.sns.push(r[0]); }); } } catch (x) { log('Không đọc được danh sách đơn đã chốt: ' + x.message); }
+    e.source.postMessage({ type: 'lfsync-skip', ...out }, e.origin); return; }
   if (e.data.type === 'lfsync-ping') { e.source.postMessage({ type: 'lfsync-pong' }, e.origin); return; }
   if (e.data.type !== 'lfsync-pack') return;
   buf = [String(e.data.json)]; got = { chars: buf[0].length, at: Date.now() }; log('Đã nhận dữ liệu từ Shopee: ' + got.chars + ' ký tự');
@@ -147,7 +152,7 @@ window.LFSYNC = {
     const SHOP_RE = { lf: /living/i, nikon: /nikon/i };
     if (add.shopName && SHOP_RE[shop] && !SHOP_RE[shop].test(add.shopName)) throw new Error('Gói dữ liệu là của shop "' + add.shopName + '", không phải ' + shop + ' — dừng để không ghi nhầm');
     const TT = add.platform === 'tiktok'; if (TT && shop !== 'nikon') throw new Error('Đơn TikTok Shop hiện chỉ dùng cho dashboard Nikon');
-    if (!TT && (add.orders || []).length >= 5 && (data.orders || []).length >= 20) { const have = new Set(data.orders.map(r => r[0])); if (!add.orders.some(r => have.has(r[0]))) throw new Error('Không có đơn nào trùng với dữ liệu ' + shop + ' hiện có — có thể tab Shopee đang đăng nhập shop khác; dừng để không ghi nhầm'); }
+    if (!TT && !add.matched && (add.orders || []).length >= 5 && (data.orders || []).length >= 20) { const have = new Set(data.orders.map(r => r[0])); if (!add.orders.some(r => have.has(r[0]))) throw new Error('Không có đơn nào trùng với dữ liệu ' + shop + ' hiện có — có thể tab Shopee đang đăng nhập shop khác; dừng để không ghi nhầm'); }
     const res = TT ? mergeTikTok(data, add) : merge(data, add);
     const enc = await encrypt(data, raw, file), d = new Date(Date.now() + 7 * 3600e3);
     const msg = 'data: ' + (shop === 'lf' ? 'Shopee' : shop + (TT ? ' TikTok Shop' : ' Shopee')) + ' sync ' + d.toISOString().slice(0, 16).replace('T', ' ') + ' GMT+7';
