@@ -668,3 +668,7 @@ body[data-role] .role-sec { padding-top: 8px; }
   .role-grid { grid-template-columns: 1fr; }
   .role-list, .role-sum { max-height: none; min-height: 0; }
 }
+/* Kế toán: danh sách nhiều cột nên dùng toàn bộ chiều ngang, biểu đồ thấp phía trên */
+#delivCard .role-grid { grid-template-columns: 1fr; gap: 6px; }
+#delivCard .role-list { max-height: calc(100vh - 470px); min-height: 300px; }
+@media (max-width: 1100px) { #delivCard .role-list { max-height: none; min-height: 0; } }

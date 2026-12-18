@@ -1245,7 +1245,7 @@ function renderDeliv() {
   const r = rngUI('deliv'), one = r.a === r.b, os = delivOrders(r.a, r.b), units = sum(os, o => o.q), nmv = sum(os, o => o.v), paid = sum(os, o => o.paid), ret = os.filter(o => o.ret).length;
   $('#delivKpi').innerHTML = [[os.length, 'đơn giao thành công'], [units, 'sản phẩm'], [money(nmv), 'NMV (giá bán)'], [money(nmv - sum(os, o => o.sh)), 'doanh thu hàng (sau voucher shop)'], [money(paid), 'khách thanh toán (gồm ship khách trả)'], [ret, 'đơn có yêu cầu trả hàng']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
   const days = rngDays(r), cnt = days.map(d => delivOrders(d).length);
-  colChart($('#delivChart'), { labels: days.map(dm), series: [{ vals: cnt, color: 'var(--c-teal)' }], yFmt: full, barLabel: v => v ? full(v) : '', height: 170, aria: 'Đơn giao thành công theo ngày',
+  colChart($('#delivChart'), { labels: days.map(dm), series: [{ vals: cnt, color: 'var(--c-teal)' }], yFmt: full, barLabel: v => v ? full(v) : '', height: 130, aria: 'Đơn giao thành công theo ngày',
     tipFn: i => `<b>${dmy(days[i])}</b>` + tipRows([['Giao thành công', cnt[i] + ' đơn'], ['Bấm để xem riêng ngày này', '']]), onClick: i => rngSet('deliv', days[i], days[i]) });
   $('#delivNote').innerHTML = [`${rngLabel(r)[0].toUpperCase() + rngLabel(r).slice(1)}: ${os.length} đơn${S.pf ? ' · đang lọc ' + (S.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee') : ''}.`, staleNote(r),
     one ? '' : 'Bấm một cột để xem riêng ngày đó.', ORDERS.some(o => o.pf === 'tiktok') ? 'Đơn TikTok chưa có giờ giao thành công nên chưa tính ở đây.' : ''].filter(Boolean).join(' ');
