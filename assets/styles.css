@@ -649,3 +649,22 @@ td.up { color: var(--c-good); font-weight: 600; }
 .range-tools .rt-d { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--label-2); }
 .range-tools .btn-ghost.on { background: var(--c-brand); color: #fff; }
 .range-cap { margin: 4px 0 8px; font-weight: 600; font-size: 13px; }
+
+/* ===== màn theo bộ phận (Kho / Kế toán): chỉ hiện 1 thẻ, gọn trong 1 màn hình ===== */
+.nav-label { margin: 10px 10px 2px; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--label-3); }
+body[data-role] .content > .sec:not(.role-sec) { display: none; }
+body[data-role] .filters { display: none; }
+body[data-role] .role-sec { padding-top: 8px; }
+.role-sec .card { margin-bottom: 0; }
+.role-grid { display: grid; grid-template-columns: minmax(300px, 1fr) minmax(0, 1.9fr); gap: 16px; align-items: start; }
+.role-left, .role-right { min-width: 0; }
+.role-left .chart { margin-top: 0; }
+.role-list, .role-sum { overflow: auto; border-radius: 12px; }
+.role-list { max-height: calc(100vh - 300px); min-height: 280px; }
+.role-sum { max-height: calc(100vh - 560px); min-height: 160px; margin-top: 8px; }
+.role-list thead th, .role-sum thead th { position: sticky; top: 0; background: var(--card); z-index: 1; }
+.role-list .range-cap { position: sticky; left: 0; margin-top: 0; }
+@media (max-width: 1100px) {
+  .role-grid { grid-template-columns: 1fr; }
+  .role-list, .role-sum { max-height: none; min-height: 0; }
+}

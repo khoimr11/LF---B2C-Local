@@ -437,7 +437,7 @@ function render() {
   const pEmpty = P && !P.totalN && !P.A.cost && !P.A.imp, pLabel = P ? (P.a === P.b ? dmy(P.a) : dmy(P.a) + ' – ' + dmy(P.b)) : '';
   if (pEmpty) P = null;
   const rangeTxt = S.from === S.to ? dmy(S.from) : dmy(S.from) + ' – ' + dmy(S.to);
-  $('#heroRange').textContent = rangeTxt; $('#tbRange').textContent = rangeTxt;
+  $('#heroRange').textContent = rangeTxt; $('#tbRange').textContent = document.body.dataset.role ? '' : rangeTxt;
   $('#cmpLabel').innerHTML = P ? `So sánh với<br><b>${pLabel}</b>` : pEmpty ? `Kỳ so sánh ${pLabel}<br><b>chưa có dữ liệu</b>` : 'Không so sánh';
   const filt = [S.pf && (S.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee'), S.sku && 'SKU ' + S.sku, S.region, S.carrier && (CARRIER_NAMES[S.carrier] || S.carrier), S.hour !== null && 'Giờ ' + S.hour + 'h'].filter(Boolean);
   $('#activeFilters').innerHTML = filt.map(f => `<span>${esc(f)}</span>`).join('');
@@ -1150,9 +1150,17 @@ function bind() {
   let sq; $('#skuSearch').addEventListener('input', e => { clearTimeout(sq); sq = setTimeout(() => { SKU_Q = e.target.value; renderSkus(); }, 150); });
   $('#openFilters').addEventListener('click', openSheet); $('#tabFilters').addEventListener('click', openSheet); $('#closeFilters').addEventListener('click', closeSheet); $('#scrim').addEventListener('click', closeSheet);
   const secs = ['overview', 'sales', 'products', 'promos', 'customers', 'reviews', 'ads', 'orders'], names = { overview: 'Tổng quan', sales: 'Doanh số', products: 'Sản phẩm & giá', promos: 'Khuyến mãi & Flash Sale', customers: 'Khách hàng & khu vực', reviews: 'Đánh giá', ads: 'Shopee Ads', orders: 'Đơn hàng' };
-  const onScroll = () => { $('#toolbar').classList.toggle('scrolled', scrollY > 60); let cur = 'overview'; secs.forEach(id => { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top < 140) cur = id; });
+  const onScroll = () => { $('#toolbar').classList.toggle('scrolled', scrollY > 60); if (document.body.dataset.role) return; let cur = 'overview'; secs.forEach(id => { const el = document.getElementById(id); if (el && el.getBoundingClientRect().top < 140) cur = id; });
     $('#tbTitle').textContent = names[cur]; $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === cur || ((cur === 'products' || cur === 'promos') && a.dataset.nav === 'sales' && a.closest('.tabbar')) || (cur === 'reviews' && a.dataset.nav === 'customers' && a.closest('.tabbar')) || (cur === 'orders' && a.dataset.nav === 'ads' && a.closest('.tabbar')))); };
-  addEventListener('scroll', () => requestAnimationFrame(onScroll), { passive: true }); onScroll();
+  addEventListener('scroll', () => requestAnimationFrame(onScroll), { passive: true });
+  // màn theo bộ phận: #kho (kho hàng) và #ketoan (kế toán) chỉ hiện đúng 1 thẻ; link khác quay về dashboard đầy đủ
+  const ROLES = { kho: { t: 'Kho · Bàn giao ĐVVC', fn: renderHand }, ketoan: { t: 'Kế toán · Giao thành công', fn: renderDeliv } };
+  const route = () => { const h = location.hash.slice(1), role = ROLES[h] ? h : '', was = document.body.dataset.role || '';
+    if (role) document.body.dataset.role = role; else delete document.body.dataset.role;
+    Object.keys(ROLES).forEach(k => { const el = document.getElementById(k); if (el) el.hidden = k !== role; });
+    if (role) { $('#tbTitle').textContent = ROLES[role].t; $('#tbRange').textContent = ''; $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === role)); scrollTo(0, 0); ROLES[role].fn(); }
+    else { if (was) { render(); const el = h && document.getElementById(h); if (el) el.scrollIntoView(); else scrollTo(0, 0); } onScroll(); } };
+  addEventListener('hashchange', route); route();
   let rw = innerWidth, rt; addEventListener('resize', () => { if (Math.abs(innerWidth - rw) < 20) return; rw = innerWidth; clearTimeout(rt); rt = setTimeout(render, 160); });
   $$('.side-nav a').forEach(a => a.addEventListener('click', closeSheet));
 }

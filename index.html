@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
-<link rel="stylesheet" href="assets/styles.css?v=45">
+<link rel="stylesheet" href="assets/styles.css?v=46">
 </head>
 <body>
 
@@ -55,6 +55,9 @@
       <a href="#reviews" data-nav="reviews"><svg viewBox="0 0 24 24"><path d="M12 3l2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9z"/></svg>Đánh giá</a>
       <a href="#ads" data-nav="ads"><svg viewBox="0 0 24 24"><path d="M3 11v2a1 1 0 0 0 1 1h2l5 4V6L6 10H4a1 1 0 0 0-1 1z"/><path d="M15 9a4 4 0 0 1 0 6M18 6a8 8 0 0 1 0 12"/></svg>Shopee Ads</a>
       <a href="#orders" data-nav="orders"><svg viewBox="0 0 24 24"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>Đơn hàng</a>
+      <div class="nav-label">Theo bộ phận</div>
+      <a href="#kho" data-nav="kho"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg>Kho · Bàn giao ĐVVC</a>
+      <a href="#ketoan" data-nav="ketoan"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/><path d="M14 16l1.5 1.5L18 15"/></svg>Kế toán · Giao thành công</a>
     </nav>
 
     <div class="filters">
@@ -325,28 +328,6 @@
       <!-- ===== Orders ===== -->
       <section id="orders" class="sec">
         <div class="sec-h big"><h2>Đơn hàng</h2><span class="sec-sub" id="ordersSub"></span></div>
-        <div class="card" id="handCard">
-          <div class="card-h">
-            <div><h3>Bàn giao cho đơn vị vận chuyển theo ngày</h3><p class="card-sub">Tính theo giờ shipper <b>quét lấy hàng thực tế</b> (GMT+7), tách theo từng ĐVVC — dùng để dò số kiện đã bàn giao mỗi ngày</p></div>
-            <div class="deliv-tools range-tools" id="handTools"><button class="btn-ghost sm" data-rp="0">Hôm nay</button><button class="btn-ghost sm" data-rp="-1">Hôm qua</button><button class="btn-ghost sm" data-rp="7">7 ngày</button><button class="btn-ghost sm" data-rp="30">30 ngày</button><label class="rt-d"><span>Từ</span><input type="date" id="handFrom" aria-label="Từ ngày"></label><label class="rt-d"><span>Đến</span><input type="date" id="handTo" aria-label="Đến ngày"></label><button class="btn-ghost sm" id="handCsv">Xuất CSV</button></div>
-          </div>
-          <div class="deliv-kpi" id="handKpi"></div>
-          <div class="chart" id="handChart"></div>
-          <div class="legend" id="handLegend"></div>
-          <div class="table-wrap" id="handSum"></div>
-          <p class="foot-note" id="handNote"></p>
-          <div class="table-wrap" id="handTable"></div>
-        </div>
-        <div class="card" id="delivCard">
-          <div class="card-h">
-            <div><h3>Đơn giao thành công theo ngày</h3><p class="card-sub">Dùng để xuất hoá đơn đúng ngày: tính theo giờ đơn vị vận chuyển báo <b>giao hàng thành công</b> (GMT+7), không theo ngày đặt</p></div>
-            <div class="deliv-tools range-tools" id="delivTools"><button class="btn-ghost sm" data-rp="0">Hôm nay</button><button class="btn-ghost sm" data-rp="-1">Hôm qua</button><button class="btn-ghost sm" data-rp="7">7 ngày</button><button class="btn-ghost sm" data-rp="30">30 ngày</button><label class="rt-d"><span>Từ</span><input type="date" id="delivFrom" aria-label="Từ ngày"></label><label class="rt-d"><span>Đến</span><input type="date" id="delivTo" aria-label="Đến ngày"></label><button class="btn-ghost sm" id="delivCsv">Xuất CSV</button></div>
-          </div>
-          <div class="deliv-kpi" id="delivKpi"></div>
-          <div class="chart" id="delivChart"></div>
-          <p class="foot-note" id="delivNote"></p>
-          <div class="table-wrap" id="delivTable"></div>
-        </div>
         <div class="card">
           <div class="orders-tools">
             <input type="search" id="orderSearch" placeholder="Tìm mã đơn, phường, tỉnh, SKU…" aria-label="Tìm đơn">
@@ -354,6 +335,42 @@
           </div>
           <div class="tbl-scroll" id="ordersTable"></div>
           <div class="pager" id="pager"></div>
+        </div>
+      </section>
+
+      <section id="kho" class="sec role-sec" hidden>
+        <div class="sec-h big"><h2>Kho · Bàn giao ĐVVC</h2><span class="sec-sub">Mỗi ngày đã giao cho SPX / GHN / VNP bao nhiêu kiện, bao nhiêu kệ</span></div>
+        <div class="card" id="handCard">
+          <div class="card-h">
+            <div><p class="card-sub">Tính theo giờ shipper <b>quét lấy hàng thực tế</b> (GMT+7), tách theo từng ĐVVC — dùng để dò số kiện đã bàn giao mỗi ngày</p></div>
+            <div class="deliv-tools range-tools" id="handTools"><button class="btn-ghost sm" data-rp="0">Hôm nay</button><button class="btn-ghost sm" data-rp="-1">Hôm qua</button><button class="btn-ghost sm" data-rp="7">7 ngày</button><button class="btn-ghost sm" data-rp="30">30 ngày</button><label class="rt-d"><span>Từ</span><input type="date" id="handFrom" aria-label="Từ ngày"></label><label class="rt-d"><span>Đến</span><input type="date" id="handTo" aria-label="Đến ngày"></label><button class="btn-ghost sm" id="handCsv">Xuất CSV</button></div>
+          </div>
+          <div class="deliv-kpi" id="handKpi"></div>
+          <div class="role-grid"><div class="role-left">
+          <div class="chart" id="handChart"></div>
+          <div class="legend" id="handLegend"></div>
+          <p class="foot-note" id="handNote"></p>
+          <div class="table-wrap role-sum" id="handSum"></div>
+          </div><div class="role-right">
+          <div class="table-wrap role-list" id="handTable"></div>
+          </div></div>
+        </div>
+      </section>
+
+      <section id="ketoan" class="sec role-sec" hidden>
+        <div class="sec-h big"><h2>Kế toán · Giao thành công</h2><span class="sec-sub">Đơn đã giao tới khách theo ngày, để xuất hoá đơn đúng ngày</span></div>
+        <div class="card" id="delivCard">
+          <div class="card-h">
+            <div><p class="card-sub">Dùng để xuất hoá đơn đúng ngày: tính theo giờ đơn vị vận chuyển báo <b>giao hàng thành công</b> (GMT+7), không theo ngày đặt</p></div>
+            <div class="deliv-tools range-tools" id="delivTools"><button class="btn-ghost sm" data-rp="0">Hôm nay</button><button class="btn-ghost sm" data-rp="-1">Hôm qua</button><button class="btn-ghost sm" data-rp="7">7 ngày</button><button class="btn-ghost sm" data-rp="30">30 ngày</button><label class="rt-d"><span>Từ</span><input type="date" id="delivFrom" aria-label="Từ ngày"></label><label class="rt-d"><span>Đến</span><input type="date" id="delivTo" aria-label="Đến ngày"></label><button class="btn-ghost sm" id="delivCsv">Xuất CSV</button></div>
+          </div>
+          <div class="deliv-kpi" id="delivKpi"></div>
+          <div class="role-grid"><div class="role-left">
+          <div class="chart" id="delivChart"></div>
+          <p class="foot-note" id="delivNote"></p>
+          </div><div class="role-right">
+          <div class="table-wrap role-list" id="delivTable"></div>
+          </div></div>
         </div>
       </section>
 
@@ -383,7 +400,7 @@
 </div>
 
 <div class="tooltip" id="tooltip" role="status"></div>
-<script src="assets/app.js?v=45"></script>
+<script src="assets/app.js?v=46"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>
