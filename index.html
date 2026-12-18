@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
-<link rel="stylesheet" href="assets/styles.css?v=43">
+<link rel="stylesheet" href="assets/styles.css?v=44">
 </head>
 <body>
 
@@ -328,7 +328,7 @@
         <div class="card" id="handCard">
           <div class="card-h">
             <div><h3>Bàn giao cho đơn vị vận chuyển theo ngày</h3><p class="card-sub">Tính theo giờ shipper <b>quét lấy hàng thực tế</b> (GMT+7), tách theo từng ĐVVC — dùng để dò số kiện đã bàn giao mỗi ngày</p></div>
-            <div class="deliv-tools"><button class="btn-ghost sm" data-hd="-1">Hôm qua</button><button class="btn-ghost sm" data-hd="0">Hôm nay</button><input type="date" id="handDate" aria-label="Ngày bàn giao ĐVVC"><button class="btn-ghost sm" id="handCsv">Xuất CSV ngày này</button></div>
+            <div class="deliv-tools range-tools" id="handTools"><button class="btn-ghost sm" data-rp="0">Hôm nay</button><button class="btn-ghost sm" data-rp="-1">Hôm qua</button><button class="btn-ghost sm" data-rp="7">7 ngày</button><button class="btn-ghost sm" data-rp="30">30 ngày</button><label class="rt-d"><span>Từ</span><input type="date" id="handFrom" aria-label="Từ ngày"></label><label class="rt-d"><span>Đến</span><input type="date" id="handTo" aria-label="Đến ngày"></label><button class="btn-ghost sm" id="handCsv">Xuất CSV</button></div>
           </div>
           <div class="deliv-kpi" id="handKpi"></div>
           <div class="chart" id="handChart"></div>
@@ -340,7 +340,7 @@
         <div class="card" id="delivCard">
           <div class="card-h">
             <div><h3>Đơn giao thành công theo ngày</h3><p class="card-sub">Dùng để xuất hoá đơn đúng ngày: tính theo giờ đơn vị vận chuyển báo <b>giao hàng thành công</b> (GMT+7), không theo ngày đặt</p></div>
-            <div class="deliv-tools"><button class="btn-ghost sm" data-d="-1">Hôm qua</button><button class="btn-ghost sm" data-d="0">Hôm nay</button><input type="date" id="delivDate" aria-label="Ngày giao thành công"><button class="btn-ghost sm" id="delivCsv">Xuất CSV ngày này</button></div>
+            <div class="deliv-tools range-tools" id="delivTools"><button class="btn-ghost sm" data-rp="0">Hôm nay</button><button class="btn-ghost sm" data-rp="-1">Hôm qua</button><button class="btn-ghost sm" data-rp="7">7 ngày</button><button class="btn-ghost sm" data-rp="30">30 ngày</button><label class="rt-d"><span>Từ</span><input type="date" id="delivFrom" aria-label="Từ ngày"></label><label class="rt-d"><span>Đến</span><input type="date" id="delivTo" aria-label="Đến ngày"></label><button class="btn-ghost sm" id="delivCsv">Xuất CSV</button></div>
           </div>
           <div class="deliv-kpi" id="delivKpi"></div>
           <div class="chart" id="delivChart"></div>
@@ -383,7 +383,7 @@
 </div>
 
 <div class="tooltip" id="tooltip" role="status"></div>
-<script src="assets/app.js?v=43"></script>
+<script src="assets/app.js?v=44"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>

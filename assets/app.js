@@ -1133,11 +1133,8 @@ function bind() {
   $('#skuFind').addEventListener('keydown', e => { if (e.key === 'Enter') { const sel = $('#skuSel'); if (sel.options.length > 1) { S.sku = sel.options[1].value; sel.value = S.sku; S.page = 0; render(); } } });
   $('#regionSel').addEventListener('change', e => { S.region = e.target.value; S.page = 0; render(); });
   $('#carrierSel').addEventListener('change', e => { S.carrier = e.target.value; S.page = 0; render(); });
-  $('#delivDate').addEventListener('change', e => { if (e.target.value) { DELIV_DAY = Math.floor(Date.parse(e.target.value + 'T00:00:00Z') / 1000 / DAY); renderDeliv(); } });
-  $$('#delivCard [data-d]').forEach(b => b.addEventListener('click', () => { DELIV_DAY = todayKey() + +b.dataset.d; renderDeliv(); }));
+  rngBind('deliv'); rngBind('hand');
   $('#delivCsv').addEventListener('click', exportDelivCSV);
-  $('#handDate').addEventListener('change', e => { if (e.target.value) { HAND_DAY = Math.floor(Date.parse(e.target.value + 'T00:00:00Z') / 1000 / DAY); renderHand(); } });
-  $$('#handCard [data-hd]').forEach(b => b.addEventListener('click', () => { HAND_DAY = todayKey() + +b.dataset.hd; renderHand(); }));
   $('#handCsv').addEventListener('click', exportHandCSV);
   $('#pfSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPf(b.dataset.pf); });
   $('#resetFilters').addEventListener('click', () => { Object.assign(S, { sku: '', region: '', carrier: '', pf: '', hour: null, prov: '', q: '', status: '', page: 0 }); store.set('lf-pf-' + SHOP, ''); $('#orderSearch').value = ''; $('#skuFind').value = ''; fillSkuSel(''); $$('#statusSeg button').forEach(b => b.classList.toggle('on', !b.dataset.s)); render(); });
@@ -1162,86 +1159,102 @@ function bind() {
 function openSheet() { $('#sidebar').classList.add('open'); $('#scrim').hidden = false; }
 function closeSheet() { $('#sidebar').classList.remove('open'); $('#scrim').hidden = true; }
 /* ---------- đơn giao thành công theo ngày (cho kế toán xuất hoá đơn) ---------- */
+/* ---------- khoảng ngày dùng chung cho 2 thẻ "bàn giao ĐVVC" và "giao thành công" ---------- */
+const RNG = { hand: null, deliv: null };
+const isoKey = v => Math.floor(Date.parse(v + 'T00:00:00Z') / 1000 / DAY);
+function rngGet(k) { if (!RNG[k]) { const y = todayKey() - 1; RNG[k] = { a: y, b: y, p: '-1' }; } return RNG[k]; }
+function rngSet(k, a, b, p = '') { if (a > b) [a, b] = [b, a]; RNG[k] = { a, b, p }; k === 'hand' ? renderHand() : renderDeliv(); }
+function rngPreset(k, v) { const t = todayKey(); v = +v; if (v <= 0) rngSet(k, t + v, t + v, String(v)); else rngSet(k, t - v + 1, t, String(v)); }
+function rngUI(k) {
+  const r = rngGet(k); $('#' + k + 'From').value = keyToISO(r.a); $('#' + k + 'To').value = keyToISO(r.b);
+  $$('#' + k + 'Tools [data-rp]').forEach(b => b.classList.toggle('on', b.dataset.rp === r.p));
+  return r;
+}
+function rngBind(k) {
+  $$('#' + k + 'Tools [data-rp]').forEach(b => b.addEventListener('click', () => rngPreset(k, b.dataset.rp)));
+  $('#' + k + 'From').addEventListener('change', e => { if (!e.target.value) return; const r = rngGet(k), a = isoKey(e.target.value); rngSet(k, a, Math.max(a, r.b)); });
+  $('#' + k + 'To').addEventListener('change', e => { if (!e.target.value) return; const r = rngGet(k), b = isoKey(e.target.value); rngSet(k, Math.min(r.a, b), b); });
+}
+const rngLabel = r => r.a === r.b ? 'ngày ' + dmy(r.a) : dmy(r.a) + ' – ' + dmy(r.b);
+const rngFile = r => r.a === r.b ? keyToISO(r.a) : keyToISO(r.a) + '_' + keyToISO(r.b);
+// cột biểu đồ: cả khoảng đã chọn; nếu chỉ 1 ngày thì hiện 14 ngày tới ngày đó để so (bấm cột = chọn ngày)
+const rngDays = r => { const a = r.a === r.b ? r.b - 13 : r.a, out = []; for (let d = a; d <= r.b; d++) out.push(d); return out; };
+const staleNote = r => { const endOfDay = (r.b + 1) * DAY - TZ, at = META.at ? new Date((META.at + TZ) * 1000) : null;
+  return META.at && META.at < endOfDay ? `<b>Lưu ý:</b> dữ liệu cập nhật lúc ${p2(at.getUTCHours())}:${p2(at.getUTCMinutes())} ${p2(at.getUTCDate())}/${p2(at.getUTCMonth() + 1)} — phát sinh sau giờ này chưa có, bấm ⚡ Cập nhật dữ liệu rồi xem lại.` : ''; };
+
 /* ---------- bàn giao ĐVVC theo ngày (giờ shipper quét lấy hàng thật) ---------- */
-let HAND_DAY = null;
 const HAND_CAR = ['SPX', 'GHN', 'VNP', 'GHTK', 'J&T'], HAND_COL = { SPX: 'var(--c-ads)', GHN: 'var(--c-blue)', VNP: 'var(--c-teal)', GHTK: 'var(--c-good)', 'J&T': 'var(--c-indigo)' };
-const handCar = o => o.car || 'Khác';
+const handCar = o => o.car || 'Khác', handU = o => o.gq ?? o.q;
 // gồm cả đơn đã bị hủy / boom sau khi shipper lấy: kiện đó vẫn đã rời kho
-const handOrders = day => ORDERS.filter(o => o.tp && dayKey(o.tp) === day && (!S.pf || o.pf === S.pf)).sort((a, b) => a.tp - b.tp);
+const handOrders = (a, b = a) => ORDERS.filter(o => o.tp && dayKey(o.tp) >= a && dayKey(o.tp) <= b && (!S.pf || o.pf === S.pf)).sort((x, y) => x.tp - y.tp);
 const handStatus = o => o.boom ? 'Boom (giao thất bại)' : o.cxShip ? 'Khách hủy khi đang giao' : o.cx ? 'Đã hủy sau khi lấy hàng' : o.fr ? 'Trả hàng hoàn tiền' : o.s;
 function renderHand() {
   if (!$('#handCard')) return;
-  const today = todayKey(); if (HAND_DAY == null) HAND_DAY = today - 1;
-  $('#handDate').value = keyToISO(HAND_DAY);
-  const os = handOrders(HAND_DAY), all = ORDERS.filter(o => o.tp);
+  const r = rngUI('hand'), one = r.a === r.b, os = handOrders(r.a, r.b), all = ORDERS.filter(o => o.tp);
   const cars = [...new Set([...HAND_CAR.filter(c => all.some(o => handCar(o) === c)), ...all.map(handCar)])];
-  const by = (list, c) => list.filter(o => handCar(o) === c), U = list => sum(list, o => o.gq ?? o.q);
+  const by = (list, c) => list.filter(o => handCar(o) === c), U = list => sum(list, handU);
   $('#handKpi').innerHTML = [[os.length, 'kiện / đơn bàn giao'], [U(os), 'sản phẩm (kệ)'], ...cars.filter(c => by(os, c).length).map(c => [by(os, c).length + ' đơn · ' + U(by(os, c)) + ' sp', CARRIER_NAMES[c] || c])]
     .map(([v, l]) => `<div><b>${v}</b><span>${esc(l)}</span></div>`).join('');
-  const days = []; for (let d = HAND_DAY - 13; d <= HAND_DAY; d++) days.push(d);
-  const per = days.map(d => handOrders(d));
-  colChart($('#handChart'), { labels: days.map(dm), series: cars.map(c => ({ vals: per.map(l => U(by(l, c))), color: HAND_COL[c] || 'var(--label-3)' })), yFmt: full, barLabel: v => v ? full(v) : '', height: 190, aria: 'Sản phẩm bàn giao ĐVVC 14 ngày',
-    tipFn: i => `<b>${dmy(days[i])}</b>` + tipRows([...cars.filter(c => by(per[i], c).length).map(c => [CARRIER_NAMES[c] || c, by(per[i], c).length + ' đơn · ' + U(by(per[i], c)) + ' sp', HAND_COL[c]]), ['Tổng', per[i].length + ' đơn · ' + U(per[i]) + ' sp'], ['Bấm để xem danh sách', '']]),
-    onClick: i => { HAND_DAY = days[i]; renderHand(); } });
+  const days = rngDays(r), per = days.map(d => handOrders(d));
+  colChart($('#handChart'), { labels: days.map(dm), series: cars.map(c => ({ vals: per.map(l => U(by(l, c))), color: HAND_COL[c] || 'var(--label-3)' })), yFmt: full, barLabel: v => v ? full(v) : '', height: 190, aria: 'Sản phẩm bàn giao ĐVVC theo ngày',
+    tipFn: i => `<b>${dmy(days[i])}</b>` + tipRows([...cars.filter(c => by(per[i], c).length).map(c => [CARRIER_NAMES[c] || c, by(per[i], c).length + ' đơn · ' + U(by(per[i], c)) + ' sp', HAND_COL[c]]), ['Tổng', per[i].length + ' đơn · ' + U(per[i]) + ' sp'], ['Bấm để xem riêng ngày này', '']]),
+    onClick: i => rngSet('hand', days[i], days[i]) });
   $('#handLegend').innerHTML = cars.map(c => `<span><i class="lg-bar" style="--c:${HAND_COL[c] || 'var(--label-3)'}"></i>${esc(CARRIER_NAMES[c] || c)}</span>`).join('') + '<span>Cột: số sản phẩm bàn giao</span>';
+  // bảng tổng theo ngày chỉ hiện khi chọn nhiều ngày
   const cell = l => l.length ? `${l.length} đơn<em>${U(l)} sp</em>` : '–';
-  $('#handSum').innerHTML = `<table class="click"><thead><tr><th>Ngày</th>${cars.map(c => `<th class="r">${esc(c)}</th>`).join('')}<th class="r">Tổng</th></tr></thead><tbody>` +
-    days.slice().reverse().map((d, k) => { const l = per[13 - k]; return `<tr data-hd="${d}" class="${d === HAND_DAY ? 'sel' : ''}"><td>${dmy(d)}</td>${cars.map(c => `<td class="r"><span class="cell2">${cell(by(l, c))}</span></td>`).join('')}<td class="r"><b><span class="cell2">${cell(l)}</span></b></td></tr>`; }).join('') + '</tbody></table>';
-  $$('#handSum tr[data-hd]').forEach(tr => tr.addEventListener('click', () => { HAND_DAY = +tr.dataset.hd; renderHand(); }));
-  const syncedAt = META.at ? new Date((META.at + TZ) * 1000) : null, endOfDay = (HAND_DAY + 1) * DAY - TZ;
+  if (one) $('#handSum').innerHTML = '';
+  else {
+    const dd = []; for (let d = r.b; d >= r.a; d--) dd.push(d);
+    $('#handSum').innerHTML = `<table class="click"><thead><tr><th>Ngày</th>${cars.map(c => `<th class="r">${esc(c)}</th>`).join('')}<th class="r">Tổng</th></tr></thead><tbody>` +
+      dd.map(d => { const l = handOrders(d); return `<tr data-day="${d}"><td>${dmy(d)}</td>${cars.map(c => `<td class="r"><span class="cell2">${cell(by(l, c))}</span></td>`).join('')}<td class="r"><b><span class="cell2">${cell(l)}</span></b></td></tr>`; }).join('') +
+      `<tr class="total"><td><b>Cả khoảng</b></td>${cars.map(c => `<td class="r"><b><span class="cell2">${cell(by(os, c))}</span></b></td>`).join('')}<td class="r"><b><span class="cell2">${cell(os)}</span></b></td></tr></tbody></table>`;
+    $$('#handSum tr[data-day]').forEach(tr => tr.addEventListener('click', () => rngSet('hand', +tr.dataset.day, +tr.dataset.day)));
+  }
   const left = os.filter(o => o.cx).length;
-  $('#handNote').innerHTML = [`Ngày ${dmy(HAND_DAY)}: ${os.length} đơn, ${U(os)} sản phẩm đã được shipper lấy.`, left ? `${left} đơn trong số này sau đó bị hủy / boom (kiện vẫn đã rời kho).` : '',
-    META.at && META.at < endOfDay ? `<b>Lưu ý:</b> dữ liệu cập nhật lúc ${p2(syncedAt.getUTCHours())}:${p2(syncedAt.getUTCMinutes())} ${p2(syncedAt.getUTCDate())}/${p2(syncedAt.getUTCMonth() + 1)} — kiện lấy sau giờ này chưa có, bấm ⚡ Cập nhật dữ liệu rồi xem lại.` : '',
-    'Đơn "Chờ lấy hàng" chưa được quét nên chưa tính.'].filter(Boolean).join(' ');
-  $('#handTable').innerHTML = os.length ? `<table class="orders-table"><thead><tr><th>Mã đơn</th><th>Shipper lấy lúc</th><th>ĐVVC</th><th>Ngày đặt</th><th>Sản phẩm</th><th class="r">SL</th><th>Trạng thái hiện tại</th></tr></thead><tbody>` +
-    os.map(o => `<tr><td class="sn">${esc(o.sn)}</td><td><b>${fmtTs(o.tp)}</b></td><td>${esc(CARRIER_NAMES[o.car] || o.car || '–')}</td><td>${fmtTs(o.t)}</td><td><span class="cell2">${esc(o.sku)}<em>${esc(o.m)}</em></span></td><td class="r">${U([o])}</td><td>${o.cx || o.fr ? `<span class="bad">${esc(handStatus(o))}</span>` : esc(handStatus(o))}</td></tr>`).join('') + '</tbody></table>'
-    : '<p class="empty-note">Không có kiện nào được shipper lấy trong ngày này.</p>';
+  $('#handNote').innerHTML = [`${rngLabel(r)[0].toUpperCase() + rngLabel(r).slice(1)}: ${os.length} đơn, ${U(os)} sản phẩm đã được shipper lấy.`, left ? `${left} đơn trong số này sau đó bị hủy / boom (kiện vẫn đã rời kho).` : '', staleNote(r),
+    one ? '' : 'Bấm một dòng để xem riêng ngày đó.', 'Đơn "Chờ lấy hàng" chưa được quét nên chưa tính.'].filter(Boolean).join(' ');
+  $('#handTable').innerHTML = os.length ? `<p class="range-cap">Danh sách đơn · ${rngLabel(r)}</p><table class="orders-table"><thead><tr><th>Mã đơn</th><th>Shipper lấy lúc</th><th>ĐVVC</th><th>Ngày đặt</th><th>Sản phẩm</th><th class="r">SL</th><th>Trạng thái hiện tại</th></tr></thead><tbody>` +
+    os.map(o => `<tr><td class="sn">${esc(o.sn)}</td><td><b>${fmtTs(o.tp)}</b></td><td>${esc(CARRIER_NAMES[o.car] || o.car || '–')}</td><td>${fmtTs(o.t)}</td><td><span class="cell2">${esc(o.sku)}<em>${esc(o.m)}</em></span></td><td class="r">${handU(o)}</td><td>${o.cx || o.fr ? `<span class="bad">${esc(handStatus(o))}</span>` : esc(handStatus(o))}</td></tr>`).join('') + '</tbody></table>'
+    : `<p class="empty-note">Không có kiện nào được shipper lấy trong ${rngLabel(r)}.</p>`;
 }
 function exportHandCSV() {
-  const os = handOrders(HAND_DAY), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"', U = o => o.gq ?? o.q;
-  const head = ['Mã đơn', 'Shipper lấy hàng lúc', 'ĐVVC', 'Kênh vận chuyển', 'Ngày đặt', 'SKU', 'Phân loại', 'SL', 'Trạng thái hiện tại', 'Tỉnh/thành'];
-  const lines = os.map(o => [o.sn, tsLabel(o.tp), CARRIER_NAMES[o.car] || o.car || '', o.chan, tsLabel(o.t), o.sku, o.m, U(o), handStatus(o), o.prov].map(q).join(','));
-  const cars = [...new Set(os.map(handCar))];
+  const r = rngGet('hand'), os = handOrders(r.a, r.b), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const head = ['Mã đơn', 'Ngày bàn giao', 'Shipper lấy hàng lúc', 'ĐVVC', 'Kênh vận chuyển', 'Ngày đặt', 'SKU', 'Phân loại', 'SL', 'Trạng thái hiện tại', 'Tỉnh/thành'];
+  const lines = os.map(o => [o.sn, dmy(dayKey(o.tp)), tsLabel(o.tp), CARRIER_NAMES[o.car] || o.car || '', o.chan, tsLabel(o.t), o.sku, o.m, handU(o), handStatus(o), o.prov].map(q).join(','));
   lines.push('');
-  cars.forEach(c => { const l = os.filter(o => handCar(o) === c); lines.push([q('TỔNG ' + (CARRIER_NAMES[c] || c)), q(l.length + ' đơn'), '', '', '', '', '', q(sum(l, U)), '', ''].join(',')); });
-  lines.push([q('TỔNG'), q(os.length + ' đơn'), '', '', '', '', '', q(sum(os, U)), '', ''].join(','));
-  lines.push(''); lines.push(q(`Bàn giao ĐVVC ngày ${dmy(HAND_DAY)} (GMT+7), theo giờ shipper quét lấy hàng. Dữ liệu Shopee cập nhật lúc ${META.at ? tsLabel(META.at) : ''}.`));
+  [...new Set(os.map(handCar))].forEach(c => { const l = os.filter(o => handCar(o) === c); lines.push([q('TỔNG ' + (CARRIER_NAMES[c] || c)), q(l.length + ' đơn'), '', '', '', '', '', '', q(sum(l, handU)), '', ''].join(',')); });
+  lines.push([q('TỔNG'), q(os.length + ' đơn'), '', '', '', '', '', '', q(sum(os, handU)), '', ''].join(','));
+  lines.push(''); lines.push(q(`Bàn giao ĐVVC ${rngLabel(r)} (GMT+7), theo giờ shipper quét lấy hàng. Dữ liệu Shopee cập nhật lúc ${META.at ? tsLabel(META.at) : ''}.`));
   const blob = new Blob(['\ufeff' + [head.map(q).join(',')].concat(lines).join('\n')], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${SHOPS[SHOP].slug}-ban-giao-dvvc_${keyToISO(HAND_DAY)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${SHOPS[SHOP].slug}-ban-giao-dvvc_${rngFile(r)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
-let DELIV_DAY = null;
-const delivOrders = day => ORDERS.filter(o => !o.cx && o.td && dayKey(o.td) === day && (!S.pf || o.pf === S.pf)).sort((a, b) => a.td - b.td);
+
+/* ---------- đơn giao thành công (theo giờ ĐVVC báo giao) ---------- */
+const delivOrders = (a, b = a) => ORDERS.filter(o => !o.cx && o.td && dayKey(o.td) >= a && dayKey(o.td) <= b && (!S.pf || o.pf === S.pf)).sort((x, y) => x.td - y.td);
 function renderDeliv() {
-  const card = $('#delivCard'); if (!card) return;
-  const today = todayKey(); if (DELIV_DAY == null) DELIV_DAY = today - 1;
-  $('#delivDate').value = keyToISO(DELIV_DAY);
-  const os = delivOrders(DELIV_DAY), units = sum(os, o => o.q), nmv = sum(os, o => o.v), paid = sum(os, o => o.paid), ret = os.filter(o => o.ret).length;
+  if (!$('#delivCard')) return;
+  const r = rngUI('deliv'), one = r.a === r.b, os = delivOrders(r.a, r.b), units = sum(os, o => o.q), nmv = sum(os, o => o.v), paid = sum(os, o => o.paid), ret = os.filter(o => o.ret).length;
   $('#delivKpi').innerHTML = [[os.length, 'đơn giao thành công'], [units, 'sản phẩm'], [money(nmv), 'NMV (giá bán)'], [money(nmv - sum(os, o => o.sh)), 'doanh thu hàng (sau voucher shop)'], [money(paid), 'khách thanh toán (gồm ship khách trả)'], [ret, 'đơn có yêu cầu trả hàng']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
-  // 14 ngày tới ngày đang chọn — bấm cột để chọn ngày
-  const days = []; for (let d = DELIV_DAY - 13; d <= DELIV_DAY; d++) days.push(d);
-  const cnt = days.map(d => delivOrders(d).length);
-  colChart($('#delivChart'), { labels: days.map(dm), series: [{ vals: cnt, color: 'var(--c-teal)' }], yFmt: full, barLabel: v => v ? full(v) : '', height: 170, aria: 'Đơn giao thành công 14 ngày',
-    tipFn: i => `<b>${dmy(days[i])}</b>` + tipRows([['Giao thành công', cnt[i] + ' đơn'], ['Bấm để xem danh sách', '']]), onClick: i => { DELIV_DAY = days[i]; renderDeliv(); } });
-  const syncedAt = META.at ? new Date((META.at + TZ) * 1000) : null, endOfDay = (DELIV_DAY + 1) * DAY - TZ;
-  $('#delivNote').innerHTML = [`Ngày ${dmy(DELIV_DAY)}: ${os.length} đơn${S.pf ? ' · đang lọc ' + (S.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee') : ''}.`,
-    META.at && META.at < endOfDay ? `<b>Lưu ý:</b> dữ liệu cập nhật lúc ${p2(syncedAt.getUTCHours())}:${p2(syncedAt.getUTCMinutes())} ${p2(syncedAt.getUTCDate())}/${p2(syncedAt.getUTCMonth() + 1)} — đơn giao sau giờ này chưa có, bấm ⚡ Cập nhật dữ liệu rồi xem lại.` : '',
-    ORDERS.some(o => o.pf === 'tiktok') ? 'Đơn TikTok chưa có giờ giao thành công nên chưa tính ở đây.' : ''].filter(Boolean).join(' ');
-  $('#delivTable').innerHTML = os.length ? `<table class="orders-table"><thead><tr><th>Mã đơn</th><th>Giao thành công</th><th>Ngày đặt</th><th>Sản phẩm</th><th class="r">SL</th><th class="r">NMV</th><th class="r">Khách trả</th><th>Vận chuyển</th><th>Trạng thái</th></tr></thead><tbody>` +
+  const days = rngDays(r), cnt = days.map(d => delivOrders(d).length);
+  colChart($('#delivChart'), { labels: days.map(dm), series: [{ vals: cnt, color: 'var(--c-teal)' }], yFmt: full, barLabel: v => v ? full(v) : '', height: 170, aria: 'Đơn giao thành công theo ngày',
+    tipFn: i => `<b>${dmy(days[i])}</b>` + tipRows([['Giao thành công', cnt[i] + ' đơn'], ['Bấm để xem riêng ngày này', '']]), onClick: i => rngSet('deliv', days[i], days[i]) });
+  $('#delivNote').innerHTML = [`${rngLabel(r)[0].toUpperCase() + rngLabel(r).slice(1)}: ${os.length} đơn${S.pf ? ' · đang lọc ' + (S.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee') : ''}.`, staleNote(r),
+    one ? '' : 'Bấm một cột để xem riêng ngày đó.', ORDERS.some(o => o.pf === 'tiktok') ? 'Đơn TikTok chưa có giờ giao thành công nên chưa tính ở đây.' : ''].filter(Boolean).join(' ');
+  $('#delivTable').innerHTML = os.length ? `<p class="range-cap">Danh sách đơn · ${rngLabel(r)}</p><table class="orders-table"><thead><tr><th>Mã đơn</th><th>Giao thành công</th><th>Ngày đặt</th><th>Sản phẩm</th><th class="r">SL</th><th class="r">NMV</th><th class="r">Khách trả</th><th>Vận chuyển</th><th>Trạng thái</th></tr></thead><tbody>` +
     os.map(o => `<tr><td class="sn">${esc(o.sn)}${o.pf === 'tiktok' ? '<span class="pf-tag">TikTok</span>' : ''}</td><td><b>${fmtTs(o.td)}</b></td><td>${fmtTs(o.t)}</td><td><span class="cell2">${esc(o.sku)}<em>${esc(o.m)}</em></span></td><td class="r">${o.q}</td><td class="r"><b>${full(o.v)}</b></td><td class="r">${full(o.paid)}</td><td>${esc(CARRIER_NAMES[o.car] || o.car || '–')}</td><td>${esc(o.s)}${o.ret ? ' · <span class="bad">trả hàng</span>' : ''}</td></tr>`).join('') + '</tbody></table>'
-    : '<p class="empty-note">Không có đơn giao thành công trong ngày này.</p>';
+    : `<p class="empty-note">Không có đơn giao thành công trong ${rngLabel(r)}.</p>`;
 }
 function exportDelivCSV() {
-  const os = delivOrders(DELIV_DAY), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
+  const r = rngGet('deliv'), os = delivOrders(r.a, r.b), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"';
   // Khách thanh toán = Giá bán − Voucher shop − Voucher/trợ giá sàn + Phí ship khách trả (đúng số Shopee ghi ở đơn)
   const head = ['Mã đơn', 'Nền tảng', 'Giờ giao thành công', 'Ngày đặt', 'Trạng thái', 'Trả hàng', 'SKU', 'Phân loại', 'SL', 'Đơn giá', 'Giá bán (NMV)', 'Voucher shop', 'Doanh thu hàng = Giá bán − Voucher shop', 'Voucher/trợ giá sàn (sàn trả)', 'Phí ship khách trả', 'Khách thanh toán', 'Số tiền sàn chuyển cho shop', 'Trạng thái chốt doanh thu', 'Tỉnh/thành', 'ĐVVC'];
   const lines = os.map(o => [o.sn, o.pf === 'tiktok' ? 'TikTok Shop' : 'Shopee', tsLabel(o.td), tsLabel(o.t), o.s, o.ret ? 'có' : '', o.sku, o.m, o.q, o.p, o.v, o.sh, o.v - o.sh, o.pv, o.sb || 0, o.paid, o.income, o.fin ? 'đã chốt' : 'ước tính (sàn chưa chốt)', o.prov, CARRIER_NAMES[o.car] || o.car].map(q).join(','));
   const T = f => sum(os, f);
   lines.push(['TỔNG ' + os.length + ' đơn', '', '', '', '', '', '', '', T(o => o.q), '', T(o => o.v), T(o => o.sh), T(o => o.v - o.sh), T(o => o.pv), T(o => o.sb || 0), T(o => o.paid), T(o => o.income), os.filter(o => !o.fin).length + ' đơn ước tính', '', ''].map(q).join(','));
-  const syncedAt = META.at ? tsLabel(META.at) : '';
   lines.push('');
-  lines.push(q(`Ngày giao thành công ${dmy(DELIV_DAY)} (GMT+7), theo giờ đơn vị vận chuyển báo giao hàng thành công. Dữ liệu Shopee cập nhật lúc ${syncedAt}. "Số tiền sàn chuyển cho shop" của đơn ước tính có thể đổi khi Shopee chốt doanh thu.`));
-  const blob = new Blob(['﻿' + [head.map(q).join(',')].concat(lines).join('\n')], { type: 'text/csv;charset=utf-8' });
-  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${SHOPS[SHOP].slug}-giao-thanh-cong_${keyToISO(DELIV_DAY)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+  lines.push(q(`Giao thành công ${rngLabel(r)} (GMT+7), theo giờ đơn vị vận chuyển báo giao hàng thành công. Dữ liệu Shopee cập nhật lúc ${META.at ? tsLabel(META.at) : ''}. "Số tiền sàn chuyển cho shop" của đơn ước tính có thể đổi khi Shopee chốt doanh thu.`));
+  const blob = new Blob(['\ufeff' + [head.map(q).join(',')].concat(lines).join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${SHOPS[SHOP].slug}-giao-thanh-cong_${rngFile(r)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
 }
 function exportCSV() {
   const rows = orderRows(), head = ['Mã đơn', 'Ngày đặt', 'Trạng thái', 'Phường/xã', 'Tỉnh/thành', 'Miền', 'SKU', 'Phân loại', 'SL', 'Giá bán', 'NMV', 'Khách trả', 'Phí cố định', 'Phí dịch vụ', 'Phí xử lý GD', 'PiShip', 'Hoa hồng Affiliate', 'Tổng phí sàn', 'Voucher shop', 'Voucher Shopee', 'Thực thu sản phẩm', 'Ship đi qua', 'Shopee chuyển', 'Đã chốt', 'Đối soát', 'ĐVVC', 'Kênh vận chuyển', 'Shipper lấy hàng lúc', 'Hẹn lấy hàng', 'Giao thành công lúc', 'Hoàn tiền', 'Ghi chú hủy / trả'];

@@ -645,4 +645,7 @@ td.up { color: var(--c-good); font-weight: 600; }
 .deliv-kpi { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 10px; margin: 6px 0 14px; }
 .deliv-kpi div { background: var(--fill-2); border-radius: 12px; padding: 10px 12px; }
 .deliv-kpi b { display: block; font-size: 20px; } .deliv-kpi span { font-size: 12px; color: var(--label-2); }
-#delivCard { margin-bottom: 16px; }
+#delivCard, #handCard { margin-bottom: 16px; }
+.range-tools .rt-d { display: flex; align-items: center; gap: 5px; font-size: 12px; color: var(--label-2); }
+.range-tools .btn-ghost.on { background: var(--c-brand); color: #fff; }
+.range-cap { margin: 4px 0 8px; font-weight: 600; font-size: 13px; }
