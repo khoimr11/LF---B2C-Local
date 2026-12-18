@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
-<link rel="stylesheet" href="assets/styles.css?v=41">
+<link rel="stylesheet" href="assets/styles.css?v=42">
 </head>
 <body>
 
@@ -325,6 +325,18 @@
       <!-- ===== Orders ===== -->
       <section id="orders" class="sec">
         <div class="sec-h big"><h2>Đơn hàng</h2><span class="sec-sub" id="ordersSub"></span></div>
+        <div class="card" id="handCard">
+          <div class="card-h">
+            <div><h3>Bàn giao cho đơn vị vận chuyển theo ngày</h3><p class="card-sub">Tính theo giờ shipper <b>quét lấy hàng thực tế</b> (GMT+7), tách theo từng ĐVVC — dùng để dò số kiện đã bàn giao mỗi ngày</p></div>
+            <div class="deliv-tools"><button class="btn-ghost sm" data-hd="-1">Hôm qua</button><button class="btn-ghost sm" data-hd="0">Hôm nay</button><input type="date" id="handDate" aria-label="Ngày bàn giao ĐVVC"><button class="btn-ghost sm" id="handCsv">Xuất CSV ngày này</button></div>
+          </div>
+          <div class="deliv-kpi" id="handKpi"></div>
+          <div class="chart" id="handChart"></div>
+          <div class="legend" id="handLegend"></div>
+          <div class="table-wrap" id="handSum"></div>
+          <p class="foot-note" id="handNote"></p>
+          <div class="table-wrap" id="handTable"></div>
+        </div>
         <div class="card" id="delivCard">
           <div class="card-h">
             <div><h3>Đơn giao thành công theo ngày</h3><p class="card-sub">Dùng để xuất hoá đơn đúng ngày: tính theo giờ đơn vị vận chuyển báo <b>giao hàng thành công</b> (GMT+7), không theo ngày đặt</p></div>
@@ -371,7 +383,7 @@
 </div>
 
 <div class="tooltip" id="tooltip" role="status"></div>
-<script src="assets/app.js?v=41"></script>
+<script src="assets/app.js?v=42"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>

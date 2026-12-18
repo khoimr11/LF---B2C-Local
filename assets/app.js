@@ -214,7 +214,7 @@ function prepare(d) {
   normalizeSkus(d);
   // trả hàng hoàn tiền toàn bộ: sản phẩm không tính là đã bán; hoàn một phần (khách giữ hàng): giữ số lượng, giảm giá trị
   ORDERS.forEach(o => { if (!o.rf || o.cx) return; const f = o.gv ? o.v / o.gv : 1;
-    (o.lines || []).forEach(l => { l.v = Math.round(l.v * f); if (o.fr) l.units = 0; }); if (o.fr) o.q = 0; });
+    (o.lines || []).forEach(l => { l.v = Math.round(l.v * f); if (o.fr) l.units = 0; }); if (o.fr) { o.gq = o.q; o.q = 0; } });
   // ward names masked by Shopee ("***ường An Khánh") -> match with a full name in the same province
   const fullW = {}; ORDERS.forEach(o => { if (WARD_PREFIX.test(o.ward)) (fullW[o.prov] = fullW[o.prov] || new Set()).add(o.ward); });
   ORDERS.forEach(o => { if (o.ward && !WARD_PREFIX.test(o.ward)) { const m = [...(fullW[o.prov] || [])].find(w => w.endsWith(o.ward)); o.ward = m || '…' + o.ward; } if (!o.ward) o.ward = 'Không rõ'; });
@@ -443,7 +443,7 @@ function render() {
   $('#activeFilters').innerHTML = filt.map(f => `<span>${esc(f)}</span>`).join('');
   $('#heroNote').textContent = (filt.length ? 'Đang lọc: ' + filt.join(' · ') + ' · ' : '') + `${C.orders} đơn hợp lệ · ${C.units} sản phẩm (${C.doneU} đã giao) · ${C.cxN} đơn hủy${C.boomN ? ` (${C.boomN} boom)` : ''}`;
   syncControls();
-  [renderBiz, renderWaterfall, renderGroups, renderTarget, renderKpi, renderVideos, renderVL, renderChannels, renderDaily, renderMonthly, renderWeekday, renderColors, renderPfMix, renderDeliv, renderTypeMix, renderPrice, renderMulti, renderSku,
+  [renderBiz, renderWaterfall, renderGroups, renderTarget, renderKpi, renderVideos, renderVL, renderChannels, renderDaily, renderMonthly, renderWeekday, renderColors, renderPfMix, renderHand, renderDeliv, renderTypeMix, renderPrice, renderMulti, renderSku,
    renderSkus, renderPromos, renderRegion, renderProv, renderWard, renderHour, renderCarrier, renderExpress, renderReviews, renderAds, renderOrders].forEach(f => { try { f(); } catch (e) { console.error(f.name, e); } });
   if (SHOP !== 'lf') relabel();
 }
@@ -1136,6 +1136,9 @@ function bind() {
   $('#delivDate').addEventListener('change', e => { if (e.target.value) { DELIV_DAY = Math.floor(Date.parse(e.target.value + 'T00:00:00Z') / 1000 / DAY); renderDeliv(); } });
   $$('#delivCard [data-d]').forEach(b => b.addEventListener('click', () => { DELIV_DAY = todayKey() + +b.dataset.d; renderDeliv(); }));
   $('#delivCsv').addEventListener('click', exportDelivCSV);
+  $('#handDate').addEventListener('change', e => { if (e.target.value) { HAND_DAY = Math.floor(Date.parse(e.target.value + 'T00:00:00Z') / 1000 / DAY); renderHand(); } });
+  $$('#handCard [data-hd]').forEach(b => b.addEventListener('click', () => { HAND_DAY = todayKey() + +b.dataset.hd; renderHand(); }));
+  $('#handCsv').addEventListener('click', exportHandCSV);
   $('#pfSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPf(b.dataset.pf); });
   $('#resetFilters').addEventListener('click', () => { Object.assign(S, { sku: '', region: '', carrier: '', pf: '', hour: null, prov: '', q: '', status: '', page: 0 }); store.set('lf-pf-' + SHOP, ''); $('#orderSearch').value = ''; $('#skuFind').value = ''; fillSkuSel(''); $$('#statusSeg button').forEach(b => b.classList.toggle('on', !b.dataset.s)); render(); });
   $('#clearHour').addEventListener('click', () => { S.hour = null; render(); });
@@ -1159,6 +1162,53 @@ function bind() {
 function openSheet() { $('#sidebar').classList.add('open'); $('#scrim').hidden = false; }
 function closeSheet() { $('#sidebar').classList.remove('open'); $('#scrim').hidden = true; }
 /* ---------- đơn giao thành công theo ngày (cho kế toán xuất hoá đơn) ---------- */
+/* ---------- bàn giao ĐVVC theo ngày (giờ shipper quét lấy hàng thật) ---------- */
+let HAND_DAY = null;
+const HAND_CAR = ['SPX', 'GHN', 'VNP', 'GHTK', 'J&T'], HAND_COL = { SPX: 'var(--c-ads)', GHN: 'var(--c-blue)', VNP: 'var(--c-teal)', GHTK: 'var(--c-good)', 'J&T': 'var(--c-indigo)' };
+const handCar = o => o.car || 'Khác';
+// gồm cả đơn đã bị hủy / boom sau khi shipper lấy: kiện đó vẫn đã rời kho
+const handOrders = day => ORDERS.filter(o => o.tp && dayKey(o.tp) === day && (!S.pf || o.pf === S.pf)).sort((a, b) => a.tp - b.tp);
+const handStatus = o => o.boom ? 'Boom (giao thất bại)' : o.cxShip ? 'Khách hủy khi đang giao' : o.cx ? 'Đã hủy sau khi lấy hàng' : o.fr ? 'Trả hàng hoàn tiền' : o.s;
+function renderHand() {
+  if (!$('#handCard')) return;
+  const today = todayKey(); if (HAND_DAY == null) HAND_DAY = today - 1;
+  $('#handDate').value = keyToISO(HAND_DAY);
+  const os = handOrders(HAND_DAY), all = ORDERS.filter(o => o.tp);
+  const cars = [...new Set([...HAND_CAR.filter(c => all.some(o => handCar(o) === c)), ...all.map(handCar)])];
+  const by = (list, c) => list.filter(o => handCar(o) === c), U = list => sum(list, o => o.gq ?? o.q);
+  $('#handKpi').innerHTML = [[os.length, 'kiện / đơn bàn giao'], [U(os), 'sản phẩm (kệ)'], ...cars.filter(c => by(os, c).length).map(c => [by(os, c).length + ' đơn · ' + U(by(os, c)) + ' sp', CARRIER_NAMES[c] || c])]
+    .map(([v, l]) => `<div><b>${v}</b><span>${esc(l)}</span></div>`).join('');
+  const days = []; for (let d = HAND_DAY - 13; d <= HAND_DAY; d++) days.push(d);
+  const per = days.map(d => handOrders(d));
+  colChart($('#handChart'), { labels: days.map(dm), series: cars.map(c => ({ vals: per.map(l => U(by(l, c))), color: HAND_COL[c] || 'var(--label-3)' })), yFmt: full, barLabel: v => v ? full(v) : '', height: 190, aria: 'Sản phẩm bàn giao ĐVVC 14 ngày',
+    tipFn: i => `<b>${dmy(days[i])}</b>` + tipRows([...cars.filter(c => by(per[i], c).length).map(c => [CARRIER_NAMES[c] || c, by(per[i], c).length + ' đơn · ' + U(by(per[i], c)) + ' sp', HAND_COL[c]]), ['Tổng', per[i].length + ' đơn · ' + U(per[i]) + ' sp'], ['Bấm để xem danh sách', '']]),
+    onClick: i => { HAND_DAY = days[i]; renderHand(); } });
+  $('#handLegend').innerHTML = cars.map(c => `<span><i class="lg-bar" style="--c:${HAND_COL[c] || 'var(--label-3)'}"></i>${esc(CARRIER_NAMES[c] || c)}</span>`).join('') + '<span>Cột: số sản phẩm bàn giao</span>';
+  const cell = l => l.length ? `${l.length} đơn<em>${U(l)} sp</em>` : '–';
+  $('#handSum').innerHTML = `<table class="click"><thead><tr><th>Ngày</th>${cars.map(c => `<th class="r">${esc(c)}</th>`).join('')}<th class="r">Tổng</th></tr></thead><tbody>` +
+    days.slice().reverse().map((d, k) => { const l = per[13 - k]; return `<tr data-hd="${d}" class="${d === HAND_DAY ? 'sel' : ''}"><td>${dmy(d)}</td>${cars.map(c => `<td class="r"><span class="cell2">${cell(by(l, c))}</span></td>`).join('')}<td class="r"><b><span class="cell2">${cell(l)}</span></b></td></tr>`; }).join('') + '</tbody></table>';
+  $$('#handSum tr[data-hd]').forEach(tr => tr.addEventListener('click', () => { HAND_DAY = +tr.dataset.hd; renderHand(); }));
+  const syncedAt = META.at ? new Date((META.at + TZ) * 1000) : null, endOfDay = (HAND_DAY + 1) * DAY - TZ;
+  const left = os.filter(o => o.cx).length;
+  $('#handNote').innerHTML = [`Ngày ${dmy(HAND_DAY)}: ${os.length} đơn, ${U(os)} sản phẩm đã được shipper lấy.`, left ? `${left} đơn trong số này sau đó bị hủy / boom (kiện vẫn đã rời kho).` : '',
+    META.at && META.at < endOfDay ? `<b>Lưu ý:</b> dữ liệu cập nhật lúc ${p2(syncedAt.getUTCHours())}:${p2(syncedAt.getUTCMinutes())} ${p2(syncedAt.getUTCDate())}/${p2(syncedAt.getUTCMonth() + 1)} — kiện lấy sau giờ này chưa có, bấm ⚡ Cập nhật dữ liệu rồi xem lại.` : '',
+    'Đơn "Chờ lấy hàng" chưa được quét nên chưa tính.'].filter(Boolean).join(' ');
+  $('#handTable').innerHTML = os.length ? `<table class="orders-table"><thead><tr><th>Mã đơn</th><th>Shipper lấy lúc</th><th>ĐVVC</th><th>Ngày đặt</th><th>Sản phẩm</th><th class="r">SL</th><th>Trạng thái hiện tại</th></tr></thead><tbody>` +
+    os.map(o => `<tr><td class="sn">${esc(o.sn)}</td><td><b>${fmtTs(o.tp)}</b></td><td>${esc(CARRIER_NAMES[o.car] || o.car || '–')}</td><td>${fmtTs(o.t)}</td><td><span class="cell2">${esc(o.sku)}<em>${esc(o.m)}</em></span></td><td class="r">${U([o])}</td><td>${o.cx || o.fr ? `<span class="bad">${esc(handStatus(o))}</span>` : esc(handStatus(o))}</td></tr>`).join('') + '</tbody></table>'
+    : '<p class="empty-note">Không có kiện nào được shipper lấy trong ngày này.</p>';
+}
+function exportHandCSV() {
+  const os = handOrders(HAND_DAY), q = v => '"' + String(v ?? '').replace(/"/g, '""') + '"', U = o => o.gq ?? o.q;
+  const head = ['Mã đơn', 'Shipper lấy hàng lúc', 'ĐVVC', 'Kênh vận chuyển', 'Ngày đặt', 'SKU', 'Phân loại', 'SL', 'Trạng thái hiện tại', 'Tỉnh/thành'];
+  const lines = os.map(o => [o.sn, tsLabel(o.tp), CARRIER_NAMES[o.car] || o.car || '', o.chan, tsLabel(o.t), o.sku, o.m, U(o), handStatus(o), o.prov].map(q).join(','));
+  const cars = [...new Set(os.map(handCar))];
+  lines.push('');
+  cars.forEach(c => { const l = os.filter(o => handCar(o) === c); lines.push([q('TỔNG ' + (CARRIER_NAMES[c] || c)), q(l.length + ' đơn'), '', '', '', '', '', q(sum(l, U)), '', ''].join(',')); });
+  lines.push([q('TỔNG'), q(os.length + ' đơn'), '', '', '', '', '', q(sum(os, U)), '', ''].join(','));
+  lines.push(''); lines.push(q(`Bàn giao ĐVVC ngày ${dmy(HAND_DAY)} (GMT+7), theo giờ shipper quét lấy hàng. Dữ liệu Shopee cập nhật lúc ${META.at ? tsLabel(META.at) : ''}.`));
+  const blob = new Blob(['\ufeff' + [head.map(q).join(',')].concat(lines).join('\n')], { type: 'text/csv;charset=utf-8' });
+  const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `${SHOPS[SHOP].slug}-ban-giao-dvvc_${keyToISO(HAND_DAY)}.csv`; document.body.appendChild(a); a.click(); setTimeout(() => { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
 let DELIV_DAY = null;
 const delivOrders = day => ORDERS.filter(o => !o.cx && o.td && dayKey(o.td) === day && (!S.pf || o.pf === S.pf)).sort((a, b) => a.td - b.td);
 function renderDeliv() {
