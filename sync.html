@@ -155,7 +155,7 @@ window.LFSYNC = {
     if (!r.ok) throw new Error('GitHub ghi file lỗi ' + r.status + ' ' + (await r.text()).slice(0, 160));
     const commit = (await r.json()).commit.sha.slice(0, 7);
     const ok = data.orders.filter(o => !/hủy/i.test(o[3])), y = Math.floor((Date.now() / 1000 + 7 * 3600) / 86400) - 1;
-    const yNmv = ok.filter(o => Math.floor((o[1] + 7 * 3600) / 86400) === y).reduce((s, o) => s + o[5], 0);
+    const yNmv = ok.filter(o => Math.floor((o[1] + 7 * 3600) / 86400) === y).reduce((s, o) => s + o[5] - (o[37] || 0), 0);
     buf = []; const out = { commit, ...res, orders: TT ? data.ttOrders.length : data.orders.length, valid: ok.length, nmvYesterday: yNmv };
     log('Đã đồng bộ ' + JSON.stringify(out)); return JSON.stringify(out);
   }

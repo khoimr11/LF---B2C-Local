@@ -35,6 +35,9 @@ Tác vụ lịch của Claude chạy mỗi ngày trước 16:00 (giờ Việt Na
 
 - **NMV**: giá shop bán (sau giảm giá sản phẩm, trước voucher) × số lượng của đơn không bị hủy (Chờ xác nhận, Chờ lấy hàng, Đang giao, Đã giao). Mọi tỷ lệ % đều chia cho NMV.
 - **GMV**: giá bán × số lượng của mọi đơn, kể cả đơn hủy.
+- **Hoàn tiền**: đơn trả hàng / hoàn tiền trừ "Số tiền hoàn lại" khỏi NMV. Hoàn toàn bộ tiền thì sản phẩm không tính là đã bán; hoàn một phần (khách giữ hàng) thì giữ số lượng, chỉ giảm giá trị.
+- **Sản phẩm đã giao thành công**: sản phẩm của đơn Đã giao / Đã nhận được hàng, đã trừ đơn trả hàng hoàn tiền toàn bộ. Sản phẩm đang giao và chờ lấy hàng tính riêng.
+- **Boom hàng**: đơn Shopee tự hủy vì giao thất bại (khách không nhận). **Khách hủy khi đang giao**: người mua hủy sau khi ĐVVC đã lấy hàng. Cả hai tính tỷ lệ trên số đơn đã giao cho ĐVVC.
 - **Phí sàn**: phí cố định + phí dịch vụ + phí xử lý giao dịch + PiShip (theo chi tiết doanh thu từng đơn).
 - **Ads LF nạp / Ads Shopee tặng**: tách theo sổ giao dịch tài khoản Ads (mỗi ngày trừ tiền tặng trước, hết mới trừ tiền nạp). Chỉ Ads LF nạp mới tính là chi phí.
 - **Mkt fee**: Ads LF nạp tiền + voucher shop.

@@ -10,7 +10,8 @@
 //   LG.promo()                      -> {fs: flash sales, disc: discounts/combos/add-ons, vch: vouchers, kpi: Shopee 7-day metrics per tool}
 // To save tokens, chunk/ads/ledger/reviews only return the recent window (fee window + 9 days, plus unfinished orders);
 // data-tool merge keeps everything older.
-// Order row: [sn,t,st,status,qty,value,paid,model,price,province,carrier,fx,sv,pi,tx,sh,pv,inc,sku,ret,itemId,ward,shipBuyer,shipFee,shipSubsidy,final,surcharge,deal,shipChannel,express,pickupTime,deliveredTime,items]
+// Order row: [sn,t,st,status,qty,value,paid,model,price,province,carrier,fx,sv,pi,tx,sh,pv,inc,sku,ret,itemId,ward,shipBuyer,shipFee,shipSubsidy,final,surcharge,deal,shipChannel,express,pickupTime,deliveredTime,items,slot,affiliate,(platform),(estIncome),refund,fullReturn,cancelReason,pickedUp,buyerCancel]
+//   refund = 'Số tiền hoàn lại' (trừ vào NMV), fullReturn = 1 khi hoàn toàn bộ tiền sản phẩm; cancelReason 202 = giao hàng thất bại (boom)
 //   fee fields (fx..inc) are null when not refreshed in this run -> keep previous values when merging
 // Ads row:   [dayStart,impr,clicks,cost,broadOrders,broadGMV,directOrders,directGMV,atc,broadUnits]
 // Product:   [itemId,modelId,itemName,modelName,sku,normalPrice,promoPrice,stock]
@@ -46,7 +47,8 @@ window.LG = (() => {
     const neg = v => v == null ? 0 : -v;
     return { fx: neg(g(o, 'Phí cố định')), sv: neg(g(o, 'Phí Dịch Vụ')), pi: neg(g(o, 'Phí dịch vụ PiShip')), tx: neg(g(o, 'Phí xử lý giao dịch')), af: neg(g(o, 'Phí hoa hồng Tiếp thị liên kết', 'Phí hoa hồng Tiếp thị Liên kết', 'Phí hoa hồng tiếp thị liên kết')),
       sh: neg(g(o, 'Trợ giá')), surcharge: neg(g(o, 'Phụ phí')), inc: g(o, 'Doanh Thu Đơn Hàng', 'Doanh thu đơn hàng', 'Doanh thu đơn hàng ước tính'), fin: ('Doanh Thu Đơn Hàng' in o || 'Doanh thu đơn hàng' in o) ? 1 : 0,
-      sb: g(o, 'Phí vận chuyển Người mua trả') || 0, sf: neg(g(o, 'Phí vận chuyển thực tế', 'Phí vận chuyển ước tính')), ss: g(o, 'Phí vận chuyển được trợ giá từ Shopee', 'Phí vận chuyển được trợ giá từ Shopee ước tính') || 0 };
+      sb: g(o, 'Phí vận chuyển Người mua trả') || 0, sf: neg(g(o, 'Phí vận chuyển thực tế', 'Phí vận chuyển ước tính')), ss: g(o, 'Phí vận chuyển được trợ giá từ Shopee', 'Phí vận chuyển được trợ giá từ Shopee ước tính') || 0,
+      rf: neg(g(o, 'Số tiền hoàn lại')), fr: g(o, 'Tổng tiền sản phẩm') === 0 && g(o, 'Số tiền hoàn lại') ? 1 : 0 };
   };
   const P = (u, b) => j(u, b);
   // Live & Video theo THÁNG (timeDim=1m nhận endDate = ngày cuối tháng): người xem (giới tính, tuổi, follow, khung giờ, địa điểm), danh sách video/phiên live, sản phẩm
@@ -164,7 +166,7 @@ window.LG = (() => {
           q: it.reduce((s, i) => s + i.amount, 0), v: it.reduce((s, i) => s + i.amount * Number(i.order_price), 0), paid: Number(d.total_price),
           m: it.map(i => (i.item_model || {}).name).join('/'), p: Number((it[0] || {}).order_price || 0),
           prov: (a[a.length - 1] || '').replace(/^\*+/, '').replace('Thành phố ', '').replace('Tỉnh ', ''), ward: (/^(Quận|Huyện|Thị xã|Thành phố|Thành Phố|Thị Xã)\s/.test((a[a.length - 2] || '').replace(/^\*+/, '')) ? (a[a.length - 3] || '').replace(/^\*+/, '') + '|' : '') + (a[a.length - 2] || '').replace(/^\*+/, ''), car: (d.fulfillment_carrier_name || '').split(' ')[0] || null,  // ward: địa chỉ cũ ghi 'Phường X|Quận Y' để map sang phường/xã mới
-          sku: it.map(i => (i.item_model || {}).sku || (i.product || {}).sku).join('/'), ret: d.return_id ? 1 : 0, iid: (it[0] || {}).item_id || null,
+          sku: it.map(i => (i.item_model || {}).sku || (i.product || {}).sku).join('/'), ret: d.return_id ? 1 : 0, cr: d.cancel_reason_ext || 0, pk: d.pickup_time ? 1 : 0, cb: d.cancel_userid > 0 ? 1 : 0, iid: (it[0] || {}).item_id || null,
           deal: it.some(i => i.bundle_deal_id) ? 'combo' : it.some(i => i.add_on_deal_id) ? 'addon' : '', ...shipInfo(d),
           // từng dòng sản phẩm: [sku, sl, giá, item_id, model_id, cờ] — cờ: b = combo, a = hàng mua kèm, v = SKU ảo (bộ nhiều sản phẩm)
           items: it.map(i => [(i.item_model || {}).sku || (i.product || {}).sku || '', i.amount, Number(i.order_price), i.item_id, i.model_id, (i.bundle_deal_id ? 'b' : '') + (i.is_add_on_sub_item || i.add_on_deal_id ? 'a' : '') + (i.is_virtual_sku ? 'v' : '')]) });
@@ -235,7 +237,7 @@ window.LG = (() => {
     status() { return JSON.stringify({ phase: S.phase, orders: S.rows.length, ads: S.ads.length, fees: S.feeDone + '/' + S.feeTotal, err: S.err, promoErr: S.promoErr || null }); },
     // [sn,t,st,status,qty,value,paid,model,price,province,carrier,fx,sv,pi,tx,voucherShop,voucherShopee,income,sku,return,itemId,ward,shipBuyer,shipFee,shipSubsidy,final,surcharge,deal,shipChannel,express,pickupTime,deliveredTime]
     // chỉ trả về đơn trong cửa sổ đọc phí hoặc chưa ở trạng thái cuối, đơn cũ đã chốt được giữ nguyên khi merge
-    chunk(i) { return S.rows.filter(r => S.all || r.t >= S.feeCut || !/^(Đã giao|Đã hủy|Hoàn thành)$/.test(r.s)).slice(i * 5, i * 5 + 5).map(r => JSON.stringify([r.sn, r.t, r.st, r.s, r.q, r.v, r.paid, r.m, r.p, r.prov, r.car, N(r.fx), N(r.sv), N(r.pi), N(r.tx), N(r.sh), N(r.pv), N(r.inc), r.sku, r.ret, r.iid, r.ward, N(r.sb), N(r.sf), N(r.ss), N(r.fin), N(r.surcharge), r.deal || '', r.chan || '', r.exp ? 1 : 0, N(r.tp), N(r.td), r.items || [], r.slot || null, N(r.af)])).join('\n'); },
+    chunk(i) { return S.rows.filter(r => S.all || r.t >= S.feeCut || !/^(Đã giao|Đã hủy|Hoàn thành)$/.test(r.s)).slice(i * 5, i * 5 + 5).map(r => JSON.stringify([r.sn, r.t, r.st, r.s, r.q, r.v, r.paid, r.m, r.p, r.prov, r.car, N(r.fx), N(r.sv), N(r.pi), N(r.tx), N(r.sh), N(r.pv), N(r.inc), r.sku, r.ret, r.iid, r.ward, N(r.sb), N(r.sf), N(r.ss), N(r.fin), N(r.surcharge), r.deal || '', r.chan || '', r.exp ? 1 : 0, N(r.tp), N(r.td), r.items || [], r.slot || null, N(r.af), null, null, N(r.rf), N(r.fr), r.cr ?? null, r.pk ?? null, r.cb ?? null])).join('\n'); },
     promo(all) { const c = all ? 0 : S.feeCut - 9 * 86400, P = S.promo; return JSON.stringify({ fs: P.fs.filter(f => f[1] + f[2] >= c), disc: P.disc.filter(d => d[4] >= c), vch: P.vch.filter(v => v[4] >= c), kpi: P.kpi }); },
     // một gói JSON duy nhất cho merge, cắt thành từng phần 900 ký tự để đọc qua javascript_tool (ghép lại theo thứ tự là ra collected.json)
     vlOnly(from = '2023-07') { S.phase = 'vl'; (async () => { try { await vlMonths(from); await videoLive(Math.ceil((Date.now() / 1000 - Date.UTC(2023, 6, 1) / 1000) / 86400)); S.phase = 'vl-done'; } catch (e) { S.err = String(e); S.phase = 'error'; } })(); return 'started'; },
@@ -248,7 +250,7 @@ window.LG = (() => {
     send() { if (!window.opener) return 'no opener'; if (!S.pack) this.pack(); window.opener.postMessage({ type: 'lfsync-pack', json: S.pack }, 'https://khoimr11.github.io'); return 'sent ' + S.pack.length; },
     part(i) { return JSON.stringify((S.pack || '').slice(i * 800, i * 800 + 800)); },
     // đối soát: doanh thu Shopee = giá − voucher shop − 4 loại phí + ship khách trả − phí ship + trợ giá ship; phụ phí = tổng 4 loại phí
-    audit() { return S.rows.filter(r => { if (/hủy/i.test(r.s) || r.inc == null) return false; const fee = r.fx + r.sv + r.pi + r.tx + (r.af || 0); return Math.round(r.inc - (r.v - r.sh - fee + (r.sb || 0) - (r.sf || 0) + (r.ss || 0))) || (r.surcharge != null && Math.round(r.surcharge - fee)); }).map(r => r.sn); },
+    audit() { return S.rows.filter(r => { if (/hủy/i.test(r.s) || r.inc == null) return false; const fee = r.fx + r.sv + r.pi + r.tx + (r.af || 0); return Math.round(r.inc - (r.v - (r.rf || 0) - r.sh - fee + (r.sb || 0) - (r.sf || 0) + (r.ss || 0))) || (r.surcharge != null && Math.round(r.surcharge - fee)); }).map(r => r.sn); },
     async promoOnly(days = 60) { S.promo = { fs: [], disc: [], vch: [], kpi: [] }; await promo(Math.floor(Date.now() / 1000) - days * 86400); return JSON.stringify({ fs: S.promo.fs.length, disc: S.promo.disc.length, vch: S.promo.vch.length, kpi: S.promo.kpi.length }); },
     // gọn token: chỉ trả về phần mới (đánh giá, Ads, sổ Ads trong 30 ngày) — phần cũ đã có trong file mã hóa
     reviews() { return JSON.stringify(S.reviews.filter(r => r[0] >= S.feeCut - 9 * 86400)); },
