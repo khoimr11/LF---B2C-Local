@@ -1134,8 +1134,8 @@ function bind() {
   $('#regionSel').addEventListener('change', e => { S.region = e.target.value; S.page = 0; render(); });
   $('#carrierSel').addEventListener('change', e => { S.carrier = e.target.value; S.page = 0; render(); });
   rngBind('deliv'); rngBind('hand');
-  $('#delivCsv').addEventListener('click', exportDelivCSV);
-  $('#handCsv').addEventListener('click', exportHandCSV);
+  $('#delivCsv')?.addEventListener('click', exportDelivCSV);
+  $('#handCsv')?.addEventListener('click', exportHandCSV);
   $('#pfSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPf(b.dataset.pf); });
   $('#resetFilters').addEventListener('click', () => { Object.assign(S, { sku: '', region: '', carrier: '', pf: '', hour: null, prov: '', q: '', status: '', page: 0 }); store.set('lf-pf-' + SHOP, ''); $('#orderSearch').value = ''; $('#skuFind').value = ''; fillSkuSel(''); $$('#statusSeg button').forEach(b => b.classList.toggle('on', !b.dataset.s)); render(); });
   $('#clearHour').addEventListener('click', () => { S.hour = null; render(); });
@@ -1171,6 +1171,7 @@ function rngUI(k) {
   return r;
 }
 function rngBind(k) {
+  if (!$('#' + k + 'From')) return; // trang cũ còn trong bộ nhớ đệm: bỏ qua, không chặn đăng nhập
   $$('#' + k + 'Tools [data-rp]').forEach(b => b.addEventListener('click', () => rngPreset(k, b.dataset.rp)));
   $('#' + k + 'From').addEventListener('change', e => { if (!e.target.value) return; const r = rngGet(k), a = isoKey(e.target.value); rngSet(k, a, Math.max(a, r.b)); });
   $('#' + k + 'To').addEventListener('change', e => { if (!e.target.value) return; const r = rngGet(k), b = isoKey(e.target.value); rngSet(k, Math.min(r.a, b), b); });
@@ -1189,7 +1190,7 @@ const handCar = o => o.car || 'Khác', handU = o => o.gq ?? o.q;
 const handOrders = (a, b = a) => ORDERS.filter(o => o.tp && dayKey(o.tp) >= a && dayKey(o.tp) <= b && (!S.pf || o.pf === S.pf)).sort((x, y) => x.tp - y.tp);
 const handStatus = o => o.boom ? 'Boom (giao thất bại)' : o.cxShip ? 'Khách hủy khi đang giao' : o.cx ? 'Đã hủy sau khi lấy hàng' : o.fr ? 'Trả hàng hoàn tiền' : o.s;
 function renderHand() {
-  if (!$('#handCard')) return;
+  if (!$('#handCard') || !$('#handFrom')) return;
   const r = rngUI('hand'), one = r.a === r.b, os = handOrders(r.a, r.b), all = ORDERS.filter(o => o.tp);
   const cars = [...new Set([...HAND_CAR.filter(c => all.some(o => handCar(o) === c)), ...all.map(handCar)])];
   const by = (list, c) => list.filter(o => handCar(o) === c), U = list => sum(list, handU);
@@ -1232,7 +1233,7 @@ function exportHandCSV() {
 /* ---------- đơn giao thành công (theo giờ ĐVVC báo giao) ---------- */
 const delivOrders = (a, b = a) => ORDERS.filter(o => !o.cx && o.td && dayKey(o.td) >= a && dayKey(o.td) <= b && (!S.pf || o.pf === S.pf)).sort((x, y) => x.td - y.td);
 function renderDeliv() {
-  if (!$('#delivCard')) return;
+  if (!$('#delivCard') || !$('#delivFrom')) return;
   const r = rngUI('deliv'), one = r.a === r.b, os = delivOrders(r.a, r.b), units = sum(os, o => o.q), nmv = sum(os, o => o.v), paid = sum(os, o => o.paid), ret = os.filter(o => o.ret).length;
   $('#delivKpi').innerHTML = [[os.length, 'đơn giao thành công'], [units, 'sản phẩm'], [money(nmv), 'NMV (giá bán)'], [money(nmv - sum(os, o => o.sh)), 'doanh thu hàng (sau voucher shop)'], [money(paid), 'khách thanh toán (gồm ship khách trả)'], [ret, 'đơn có yêu cầu trả hàng']].map(([v, l]) => `<div><b>${v}</b><span>${l}</span></div>`).join('');
   const days = rngDays(r), cnt = days.map(d => delivOrders(d).length);
