@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
-<link rel="stylesheet" href="assets/styles.css?v=48">
+<link rel="stylesheet" href="assets/styles.css?v=50">
 </head>
 <body>
 
@@ -58,6 +58,8 @@
       <div class="nav-label">Theo bộ phận</div>
       <a href="#kho" data-nav="kho"><svg viewBox="0 0 24 24"><path d="M3 7h11v9H3z"/><path d="M14 10h4l3 3v3h-7"/><circle cx="7" cy="18" r="1.8"/><circle cx="17" cy="18" r="1.8"/></svg>Kho · Bàn giao ĐVVC</a>
       <a href="#ketoan" data-nav="ketoan"><svg viewBox="0 0 24 24"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/><path d="M14 16l1.5 1.5L18 15"/></svg>Kế toán · Giao thành công</a>
+      <div class="nav-label lf-only">Kế hoạch</div>
+      <a href="#plan" data-nav="plan" class="lf-only"><svg viewBox="0 0 24 24"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"/><path d="M14 7l3-3 3 3"/></svg>Projection plan · Kệ 3 tầng</a>
     </nav>
 
     <div class="filters">
@@ -374,6 +376,11 @@
         </div>
       </section>
 
+      <section id="plan" class="sec role-sec" hidden>
+        <div class="sec-h big"><h2>Projection plan · Kệ 3 tầng</h2><span class="sec-sub">Kế hoạch bán T11/2026 – T5/2027 tách màu Xanh & Trắng, so với thực tế Shopee</span></div>
+        <div class="card" id="projCard"></div>
+      </section>
+
       <section class="sec defs">
         <div class="sec-h"><h2>Cách tính</h2></div>
         <dl class="def-grid">
@@ -400,7 +407,7 @@
 </div>
 
 <div class="tooltip" id="tooltip" role="status"></div>
-<script src="assets/app.js?v=48"></script>
+<script src="assets/app.js?v=50"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>

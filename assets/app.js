@@ -182,7 +182,7 @@ function renderSkus() {
 }
 
 function prepare(d) {
-  META = d.meta || {}; PRODUCTS = d.products || [];
+  META = d.meta || {}; PRODUCTS = d.products || []; PROJ = d.projection || null;
   LIST = {}; PRODUCTS.forEach(p => { LIST[p[4]] = { list: p[5], promo: p[6], stock: p[7], model: p[3], name: p[2], item: p[0] }; });
   // row: [sn,t,st,status,qty,value,paid,model,price,province,carrier,fx,sv,pi,tx,voucherShop,voucherShopee,income,sku,return,itemId,ward,shipBuyer,shipFee,shipSubsidy,final,surcharge]
   ORDERS = (d.orders || []).concat(d.ttOrders || []).map(r => {
@@ -359,7 +359,7 @@ function colChart(el, o) {
   const lines = (o.lines || (o.line ? [o.line] : [])).filter(Boolean), line = lines[0], grouped = !!o.grouped;
   const W = Math.max(280, Math.round(el.clientWidth || 600)), H = height, L = 46, R = line ? 46 : 8, T = 22, B = 26, iw = W - L - R, ih = H - T - B, n = labels.length;
   const totals = labels.map((_, i) => grouped ? Math.max(0, ...series.map(se => se.vals[i] || 0)) : series.reduce((s, se) => s + (se.vals[i] || 0), 0));
-  const mx = niceMax(Math.max(...totals, 0)), ml = line ? niceMax(Math.max(0, ...lines.flatMap(l => l.vals))) : 1;
+  let mx = niceMax(Math.max(...totals, 0)), ml = line ? niceMax(Math.max(0, ...lines.flatMap(l => l.vals))) : 1; if (o.sharedAxis && line) { mx = ml = niceMax(Math.max(...totals, ...lines.flatMap(l => l.vals.map(v => v || 0)), 0)); }
   const bw = iw / Math.max(n, 1), gap = Math.min(14, bw * .3), w = Math.max(2, bw - gap);
   const y = v => T + ih - v / mx * ih, yl = v => T + ih - v / ml * ih, cx = i => L + i * bw + bw / 2;
   const every = o.every || Math.max(1, Math.ceil(n / Math.max(3, Math.floor(iw / 56))));
@@ -587,7 +587,7 @@ const KPI_PLAN = {
 };
 const COGS_UNIT = { lf: 185000 }; // giá vốn 1 sản phẩm theo shop
 const KPI_LIST = 700000, KPI_TAX = 20000000, KPI_COM = 0.03;
-let KPI_SEL = null;
+let KPI_SEL = null, PROJ = null, PROJ_SC = null;
 function kpiPlan(i) { // i = index tháng, hoặc 'all'
   const ix = i === 'all' ? KPI_M.map((_, j) => j) : [i], g = k => ix.reduce((s, j) => s + KPI_PLAN[k][j], 0);
   const u = g('units'), nmv = u * PLAN.floor, fee = g('fx') + g('tx') + g('sv') + g('aff') + g('pi'), ads = g('ads'), tax = KPI_TAX * ix.length;
@@ -1154,7 +1154,7 @@ function bind() {
     $('#tbTitle').textContent = names[cur]; $$('[data-nav]').forEach(a => a.classList.toggle('active', a.dataset.nav === cur || ((cur === 'products' || cur === 'promos') && a.dataset.nav === 'sales' && a.closest('.tabbar')) || (cur === 'reviews' && a.dataset.nav === 'customers' && a.closest('.tabbar')) || (cur === 'orders' && a.dataset.nav === 'ads' && a.closest('.tabbar')))); };
   addEventListener('scroll', () => requestAnimationFrame(onScroll), { passive: true });
   // màn theo bộ phận: #kho (kho hàng) và #ketoan (kế toán) chỉ hiện đúng 1 thẻ; link khác quay về dashboard đầy đủ
-  const ROLES = { kho: { t: 'Kho · Bàn giao ĐVVC', fn: renderHand }, ketoan: { t: 'Kế toán · Giao thành công', fn: renderDeliv } };
+  const ROLES = { kho: { t: 'Kho · Bàn giao ĐVVC', fn: renderHand }, ketoan: { t: 'Kế toán · Giao thành công', fn: renderDeliv }, plan: { t: 'Projection plan · Kệ 3 tầng', fn: renderProj } };
   const route = () => { const h = location.hash.slice(1), role = ROLES[h] ? h : '', was = document.body.dataset.role || '';
     if (role) document.body.dataset.role = role; else delete document.body.dataset.role;
     Object.keys(ROLES).forEach(k => { const el = document.getElementById(k); if (el) el.hidden = k !== role; });
@@ -1274,6 +1274,92 @@ function exportCSV() {
 }
 
 /* ================= boot ================= */
+/* ---------- Projection plan kệ 3 tầng (bản nháp, dữ liệu trong data.projection) ---------- */
+function projCalc(sc) {
+  const P = PROJ, R = P.rates, n = P.months.length, old = sc === 'old';
+  const g = old ? P.old.qty.slice() : P.green.qty.slice(), w = old ? Array(n).fill(0) : (P.white.scen[sc] || Array(n).fill(0)).slice();
+  const aff = old ? P.old.aff : R.aff, comm = old ? P.old.comm : R.comm, cogsU = old ? P.old.cogsTotal / P.old.qty.reduce((a, b) => a + b, 0) : null;
+  const rows = P.months.map((m, i) => {
+    const q = g[i] + w[i], nmv = g[i] * P.green.price + w[i] * (old ? P.old.price : P.white.price);
+    const fx = nmv * R.fixed, tx = nmv * R.tx, vx = nmv * R.vx, af = nmv * aff, inf = q * R.infra;
+    const fee = fx + tx + vx + af + inf, ads = nmv * R.ads, rent = P.rent[i] || 0, netRev = nmv - fee - ads, com = netRev * comm;
+    const profit = netRev - com - rent, cogs = old ? q * cogsU : g[i] * P.green.cogs + w[i] * P.white.cogs;
+    return { m, g: g[i], w: w[i], q, gmv: q * P.list, nmv, fx, tx, vx, af, inf, fee, ads, feeAds: fee + ads, rent, netRev, com, profit, cogs, pc: profit - cogs };
+  });
+  const T = {}; ['g', 'w', 'q', 'gmv', 'nmv', 'fx', 'tx', 'vx', 'af', 'inf', 'fee', 'ads', 'feeAds', 'rent', 'netRev', 'com', 'profit', 'cogs', 'pc'].forEach(k => T[k] = sum(rows, r => r[k]));
+  let sg = P.green.stock, sw = P.white.stock; rows.forEach(r => { sg -= r.g; sw -= r.w; r.endG = sg; r.endW = old ? null : sw; r.end = old ? P.green.stock + P.white.stock - sum(rows.slice(0, rows.indexOf(r) + 1), x => x.q) : sg + sw; });
+  return { rows, T, aff, comm };
+}
+function projActual() { // thực tế theo tháng đặt hàng, tách màu
+  const out = PROJ.months.map(() => ({ g: 0, w: 0, o: 0, q: 0, nmv: 0, inc: 0 })), t = todayKey();
+  ORDERS.forEach(o => { if (o.cx || o.pf === 'tiktok') return; const i = PROJ.months.indexOf(keyToISO(o.day).slice(0, 7)); if (i < 0) return;
+    const r = out[i]; r.q += o.q; r.nmv += o.v; r.inc += o.income || 0;
+    colorLines([o]).forEach(l => { if (/trắng/i.test(l.color)) r.w += l.units; else if (/xanh/i.test(l.color)) r.g += l.units; else r.o += l.units; }); });
+  PROJ.months.forEach((m, i) => { const a = isoToKey(m + '-01'); out[i].started = t >= a; out[i].live = t >= a && t <= monthEnd(monthKey(a)); out[i].span = monthEnd(monthKey(a)) - a + 1; out[i].el = Math.min(t, monthEnd(monthKey(a))) - a + 1; });
+  return out;
+}
+function renderProj() {
+  const el = $('#projCard'); if (!el) return;
+  if (SHOP !== 'lf') { el.innerHTML = '<p class="empty-note">Projection plan hiện chỉ có cho Living Furniture (kệ 3 tầng).</p>'; return; }
+  if (!PROJ) { el.innerHTML = '<p class="empty-note">Chưa có dữ liệu kế hoạch.</p>'; return; }
+  const scs = Object.keys(PROJ.white.scen); if (!PROJ_SC || (PROJ_SC !== 'old' && !scs.includes(PROJ_SC))) PROJ_SC = scs[0];
+  const sc = PROJ_SC, K = projCalc(sc), A = projActual(), R = PROJ.rates, M = PROJ.months, ml = m => 'T' + +m.slice(5) + '/' + m.slice(2, 4);
+  const cmp = [...scs, 'old'].map(s => ({ s, name: s === 'old' ? 'Forecast cũ (chưa tách màu)' : s, ...projCalc(s) }));
+  const aT = { g: sum(A, r => r.g), w: sum(A, r => r.w), q: sum(A, r => r.q), nmv: sum(A, r => r.nmv) };
+  const curI = A.findIndex(r => r.live), doneP = sum(K.rows.filter((_, i) => A[i].started && !A[i].live), r => r.q) + (curI >= 0 ? K.rows[curI].q * A[curI].el / A[curI].span : 0);
+  const netU = (price, comm) => (price * (1 - R.fixed - R.tx - R.vx - R.aff - R.ads) - R.infra) * (1 - comm), be = cogs => (cogs / (1 - R.comm) + R.infra) / (1 - R.fixed - R.tx - R.vx - R.aff - R.ads);
+  const draft = PROJ.status !== 'approved';
+  const head = `<div class="card-h"><div><h3>Kế hoạch tách màu Xanh & Trắng <span class="tag ${draft ? '' : 'ok'}" style="font-size:11px">${draft ? 'Bản nháp · chờ duyệt' : 'Đã duyệt'}</span></h3>
+    <p class="card-sub">Nguồn: <a href="${esc(PROJ.source.url)}" target="_blank" rel="noopener">${esc(PROJ.source.title)}</a> · cập nhật ${esc(PROJ.updated.split('-').reverse().join('/'))}. ${draft ? 'Chưa thay KPI ở trang Tổng quan; khi kế hoạch được duyệt sẽ cập nhật lại KPI.' : ''}</p></div>
+    <div class="seg" id="projSeg">${[...scs, 'old'].map(s => `<button data-sc="${esc(s)}" class="${s === sc ? 'on' : ''}">${s === 'old' ? 'Forecast cũ' : esc(s)}</button>`).join('')}</div></div>`;
+  const tiles = `<div class="kpi-mini proj-mini">
+    <div><b>${full(K.T.q)} kệ</b><span>Kế hoạch bán · xanh ${full(K.T.g)}${sc === 'old' ? '' : ' · trắng ' + full(K.T.w)}</span></div>
+    <div><b>${short(K.T.nmv)} ₫</b><span>Net GMV kế hoạch (giá bán thực)</span></div>
+    <div><b>${short(K.T.profit)} ₫</b><span>Profit chưa gồm COGS · sau thuê kho</span></div>
+    <div><b class="${K.T.pc >= 0 ? 'good' : 'bad'}">${short(K.T.pc)} ₫</b><span>Lợi nhuận sau COGS · ${pct(K.T.pc / (K.T.nmv || 1), 2)} Net GMV</span></div>
+    <div><b>${full(aT.q)} / ${full(Math.round(doneP))}</b><span>Thực tế / kế hoạch tới hôm nay (kệ) · ${doneP ? pct(aT.q / doneP, 0) : '–'}</span></div>
+    <div><b>${full(PROJ.green.stock - aT.g)} · ${full(PROJ.white.stock - aT.w)}</b><span>Tồn ước tính hiện tại: xanh · trắng (tồn đầu ${full(PROJ.green.stock)} · ${full(PROJ.white.stock)} trừ đã bán)</span></div></div>`;
+  const chart = `<div class="cards-2 kpi-charts"><div><h4>Kệ bán theo tháng · kế hoạch tách màu</h4><div class="chart" id="projChart"></div>
+      <div class="legend"><span><i class="lg-bar" style="--c:var(--c-teal)"></i>Xanh KH</span><span><i class="lg-bar" style="--c:#cdbfae"></i>Trắng KH</span><span><i class="lg-line" style="--c:var(--c-blue)"></i>Thực tế (tổng kệ)</span></div></div>
+    <div><h4>Tồn kho cuối kỳ · kế hoạch</h4><div class="chart" id="projStock"></div>
+      <div class="legend"><span><i class="lg-bar" style="--c:var(--c-teal)"></i>Xanh</span><span><i class="lg-bar" style="--c:#cdbfae"></i>Trắng</span><span><i class="lg-line" style="--c:var(--c-blue)"></i>Tồn thực tế ước tính</span></div></div></div>`;
+  const pa = `<h4 class="proj-h">Kế hoạch so với thực tế</h4><div class="tbl-scroll"><table class="kpitable proj-t"><thead><tr><th>Tháng</th><th class="r">Xanh KH</th><th class="r">Xanh TT</th><th class="r">Trắng KH</th><th class="r">Trắng TT</th><th class="r">Tổng KH</th><th class="r">Tổng TT</th><th class="r">% đạt</th><th class="r">Net GMV KH</th><th class="r">NMV TT</th></tr></thead><tbody>${K.rows.map((r, i) => { const a = A[i], f = a.live ? a.span / a.el : 1, rr = a.started && r.q ? a.q * f / r.q : null;
+      return `<tr><td>${ml(r.m)}${a.live ? ' <span class="muted">(đến nay)</span>' : ''}</td><td class="r">${full(r.g)}</td><td class="r">${a.started ? full(a.g) : '–'}</td><td class="r">${sc === 'old' ? '–' : full(r.w)}</td><td class="r">${a.started ? full(a.w) : '–'}</td><td class="r">${full(r.q)}</td><td class="r">${a.started ? full(a.q) : '–'}</td><td class="r">${rr == null ? '–' : `<span class="${rr >= 1 ? 'good' : 'bad'}">${pct(rr, 0)}</span>${a.live ? '<em class="muted"> dự phóng</em>' : ''}`}</td><td class="r">${full(r.nmv)}</td><td class="r">${a.started ? full(a.nmv) : '–'}</td></tr>`; }).join('')}
+      <tr class="hl"><td>Tổng</td><td class="r">${full(K.T.g)}</td><td class="r">${full(aT.g)}</td><td class="r">${sc === 'old' ? '–' : full(K.T.w)}</td><td class="r">${full(aT.w)}</td><td class="r">${full(K.T.q)}</td><td class="r">${full(aT.q)}</td><td class="r">–</td><td class="r">${full(K.T.nmv)}</td><td class="r">${full(aT.nmv)}</td></tr></tbody></table></div>
+    <p class="card-sub">Thực tế: đơn Shopee không hủy, theo ngày đặt; màu lấy theo phân loại sản phẩm. NMV thực tế là giá shop bán (trước voucher), Net GMV kế hoạch là giá bán thực ${short(PROJ.green.price)} ₫ (xanh) / ${short(PROJ.white.price)} ₫ (trắng). Tháng đang chạy: % đạt dự phóng theo số ngày đã qua.</p>`;
+  const PL = [['Sản lượng bán (kệ)', 'q', 'b'], ['· Kệ xanh', 'g', 's'], ['· Kệ trắng', 'w', 's'], ['Tổng GMV niêm yết (' + short(PROJ.list) + ')', 'gmv', ''], ['Doanh thu thực tế (Net GMV)', 'nmv', 'b'],
+    ['Phí cố định sàn (' + pct(R.fixed, 2) + ')', 'fx', 's'], ['Phí xử lý giao dịch (' + pct(R.tx) + ')', 'tx', 's'], ['Phí gói Voucher Xtra (' + pct(R.vx) + ')', 'vx', 's'], ['Affiliate (' + pct(K.aff) + ')', 'af', 's'], ['Hạ tầng & PiShip/SFR (' + full(R.infra) + ' ₫/đơn)', 'inf', 's'],
+    ['Tổng chi phí sàn', 'fee', 'b'], ['Chi phí quảng cáo (' + pct(R.ads) + ')', 'ads', 's'], ['Tổng chi phí sàn & Ads', 'feeAds', 'b'], ['Doanh thu thuần thực về (Net Revenue)', 'netRev', 'hl'],
+    ['Commission (' + pct(K.comm, 1) + ' Net Revenue)', 'com', 's'], ['Thuê kho Suối Nghệ', 'rent', 's'], ['Profit (chưa gồm COGS)', 'profit', 'hl'], ['Giá vốn (COGS)', 'cogs', 's'], ['Lợi nhuận sau COGS', 'pc', 'hl2']];
+  const pl = `<h4 class="proj-h">Dự phóng lãi lỗ theo tháng · ${sc === 'old' ? 'Forecast cũ' : esc(sc)}</h4><div class="tbl-scroll"><table class="kpitable proj-t"><thead><tr><th>Hạng mục</th><th class="r">Tổng</th>${M.map(m => `<th class="r">${ml(m)}</th>`).join('')}</tr></thead><tbody>
+    ${PL.map(([l, k, c]) => `<tr class="${c}"><td>${l}</td><td class="r">${k === 'w' && sc === 'old' ? '–' : full(K.T[k])}</td>${K.rows.map(r => `<td class="r${r[k] < 0 ? ' bad' : ''}">${k === 'w' && sc === 'old' ? '–' : full(r[k])}</td>`).join('')}</tr>`).join('')}
+    <tr><td>Biên lợi nhuận sau COGS / Net GMV</td><td class="r">${pct(K.T.pc / (K.T.nmv || 1), 2)}</td>${K.rows.map(r => `<td class="r${r.pc < 0 ? ' bad' : ''}">${r.nmv ? pct(r.pc / r.nmv, 1) : '–'}</td>`).join('')}</tr>
+    <tr><td>Tồn kho cuối kỳ (kệ)</td><td class="r">${full(K.rows[K.rows.length - 1].end)}</td>${K.rows.map(r => `<td class="r">${full(r.end)}</td>`).join('')}</tr></tbody></table></div>`;
+  const CM = [['Xanh bán được (kệ)', x => x.s === 'old' ? 'Chưa tách' : full(x.T.g)], ['Trắng bán được (kệ)', x => x.s === 'old' ? 'Chưa tách' : full(x.T.w)], ['Tổng bán (kệ)', x => full(x.T.q)],
+    ['Trắng còn tồn cuối T5/2027', x => x.s === 'old' ? 'Chưa tách' : full(PROJ.white.stock - x.T.w)], ['Net GMV', x => full(x.T.nmv)], ['Profit (chưa gồm COGS)', x => full(x.T.profit)], ['Giá vốn (COGS)', x => full(x.T.cogs)],
+    ['Lợi nhuận sau COGS', x => `<b class="${x.T.pc >= 0 ? 'good' : 'bad'}">${full(x.T.pc)}</b>`], ['Biên lợi nhuận sau COGS', x => pct(x.T.pc / (x.T.nmv || 1), 2)]];
+  const cmpT = `<h4 class="proj-h">So sánh phương án</h4><div class="tbl-scroll"><table class="kpitable proj-t"><thead><tr><th>Hạng mục</th>${cmp.map(x => `<th class="r${x.s === sc ? ' proj-on' : ''}">${esc(x.name)}</th>`).join('')}</tr></thead><tbody>${CM.map(([l, f]) => `<tr><td>${l}</td>${cmp.map(x => `<td class="r${x.s === sc ? ' proj-on' : ''}">${f(x)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const gN = netU(PROJ.green.price, R.comm), wN = netU(PROJ.white.price, R.comm);
+  const ue = `<div class="cards-2 proj-2"><div><h4 class="proj-h">Giá & đơn vị kinh tế / kệ</h4><div class="tbl-scroll"><table class="kpitable"><thead><tr><th></th><th class="r">Xanh</th><th class="r">Trắng</th></tr></thead><tbody>
+      <tr><td>Giá bán thực</td><td class="r">${full(PROJ.green.price)}</td><td class="r">${full(PROJ.white.price)}</td></tr><tr><td>Giá niêm yết</td><td class="r">${full(PROJ.list)}</td><td class="r">${full(PROJ.list)}</td></tr>
+      <tr><td>Tồn kho đầu kỳ 1/11/2026</td><td class="r">${full(PROJ.green.stock)}</td><td class="r">${full(PROJ.white.stock)}</td></tr><tr><td>Giá vốn COGS</td><td class="r">${full(PROJ.green.cogs)}</td><td class="r">${full(PROJ.white.cogs)}</td></tr>
+      <tr><td>Thực thu sau phí & commission</td><td class="r">${full(Math.round(gN))}</td><td class="r">${full(Math.round(wN))}</td></tr>
+      <tr class="hl"><td>Lợi nhuận / kệ sau COGS</td><td class="r">${full(Math.round(gN - PROJ.green.cogs))}</td><td class="r">${full(Math.round(wN - PROJ.white.cogs))}</td></tr>
+      <tr><td>Giá bán hoà vốn</td><td class="r">${full(Math.round(be(PROJ.green.cogs)))}</td><td class="r">${full(Math.round(be(PROJ.white.cogs)))}</td></tr></tbody></table></div><p class="card-sub">Chưa trừ thuê kho.</p></div>
+    <div><h4 class="proj-h">Tỷ lệ phí dùng trong kế hoạch</h4><div class="tbl-scroll"><table class="kpitable"><tbody>
+      <tr><td>Phí cố định sàn</td><td class="r">${pct(R.fixed, 2)}</td></tr><tr><td>Phí xử lý giao dịch</td><td class="r">${pct(R.tx)}</td></tr><tr><td>Voucher Xtra</td><td class="r">${pct(R.vx)}</td></tr>
+      <tr><td>Affiliate</td><td class="r">${pct(R.aff)}${sc === 'old' ? ' (Forecast cũ ' + pct(PROJ.old.aff) + ')' : ''}</td></tr><tr><td>Quảng cáo</td><td class="r">${pct(R.ads)}</td></tr><tr><td>Hạ tầng & PiShip/SFR</td><td class="r">${full(R.infra)} ₫/đơn</td></tr>
+      <tr><td>Commission (trên doanh thu thuần)</td><td class="r">${pct(R.comm)}${sc === 'old' ? ' (Forecast cũ ' + pct(PROJ.old.comm) + ')' : ''}</td></tr><tr><td>Thuê kho Suối Nghệ</td><td class="r">${M.map((m, i) => PROJ.rent[i] ? ml(m) : '').filter(Boolean).join(', ')}: ${short(PROJ.rent.find(Boolean) || 0)} ₫/tháng</td></tr></tbody></table></div>
+      <ul class="proj-notes">${(PROJ.notes || []).map(t => `<li>${esc(t)}</li>`).join('')}</ul></div></div>`;
+  el.innerHTML = head + tiles + chart + pa + pl + cmpT + ue;
+  $$('#projSeg button').forEach(b => b.addEventListener('click', () => { PROJ_SC = b.dataset.sc; renderProj(); }));
+  const labels = M.map(ml), act = A.map(a => a.started ? a.q : null);
+  colChart($('#projChart'), { labels, series: [{ vals: K.rows.map(r => r.g), color: 'var(--c-teal)' }, { vals: K.rows.map(r => r.w), color: '#cdbfae' }], lines: [{ vals: act, color: 'var(--c-blue)' }], yFmt: full, y2Fmt: full, barLabel: full, height: 240, every: 1, sharedAxis: true, aria: 'Kệ kế hoạch theo màu và thực tế theo tháng',
+    tipFn: i => `<b>${labels[i]}</b>` + tipRows([['Xanh KH / TT', `${full(K.rows[i].g)} / ${A[i].started ? full(A[i].g) : '–'}`, 'var(--c-teal)'], ['Trắng KH / TT', `${full(K.rows[i].w)} / ${A[i].started ? full(A[i].w) : '–'}`, '#cdbfae'], ['Tổng KH / TT', `${full(K.rows[i].q)} / ${A[i].started ? full(A[i].q) : '–'}`, 'var(--c-blue)'], ['Net GMV KH', short(K.rows[i].nmv)], ['Lợi nhuận sau COGS KH', short(K.rows[i].pc)]]) });
+  let cg = PROJ.green.stock, cw = PROJ.white.stock; const actEnd = A.map(a => a.started ? (cg -= a.g, cw -= a.w, cg + cw) : null);
+  colChart($('#projStock'), { labels, series: [{ vals: K.rows.map(r => sc === 'old' ? r.end : r.endG), color: 'var(--c-teal)' }, { vals: K.rows.map(r => sc === 'old' ? 0 : r.endW), color: '#cdbfae' }], lines: [{ vals: actEnd, color: 'var(--c-blue)' }], yFmt: full, y2Fmt: full, barLabel: full, height: 240, every: 1, sharedAxis: true, aria: 'Tồn kho cuối kỳ kế hoạch',
+    tipFn: i => `<b>Cuối ${labels[i]}</b>` + tipRows([['Xanh KH', full(K.rows[i].endG), 'var(--c-teal)'], sc === 'old' ? null : ['Trắng KH', full(K.rows[i].endW), '#cdbfae'], ['Tổng KH', full(K.rows[i].end)], ['Tồn thực tế ước tính', actEnd[i] == null ? '–' : full(actEnd[i]), 'var(--c-blue)']]) });
+}
 function applyShop(shop) {
   SHOP = shop; const c = SHOPS[shop]; document.documentElement.dataset.shop = shop; store.set('lf-shop', shop);
   $$('.side-logo').forEach(i => { i.src = c.logo; i.alt = c.name; }); $('.side-sub').textContent = c.sub;

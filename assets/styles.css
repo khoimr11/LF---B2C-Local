@@ -672,3 +672,16 @@ body[data-role] .role-sec { padding-top: 8px; }
 #delivCard .role-grid { grid-template-columns: 1fr; gap: 6px; }
 #delivCard .role-list { max-height: calc(100vh - 470px); min-height: 300px; }
 @media (max-width: 1100px) { #delivCard .role-list { max-height: none; min-height: 0; } }
+/* Projection plan */
+[data-shop="nikon"] .lf-only { display: none !important; }
+.proj-mini { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.proj-h { margin: 18px 0 8px; font-size: 14px; }
+.proj-t td, .proj-t th { white-space: nowrap; }
+.proj-t td:first-child { white-space: normal; min-width: 180px; }
+
+.proj-t .proj-on { background: color-mix(in srgb, var(--c-brand) 10%, transparent); }
+.proj-t td.bad { color: var(--c-red, #d70015); }
+.proj-2 { align-items: start; }
+.proj-notes { margin: 10px 0 0; padding-left: 18px; font-size: 12px; color: var(--label-2); display: grid; gap: 4px; }
+#projCard .card-h { flex-wrap: wrap; gap: 10px; }
+@media (max-width: 760px) { .proj-mini { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
