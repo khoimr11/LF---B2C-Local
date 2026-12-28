@@ -393,7 +393,7 @@ function colChart(el, o) {
   });
   if (gmap.size) s = s.replace('</svg-defs>', '') + `<defs>${[...gmap].map(([c, id]) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:${c}"/><stop offset="1" style="stop-color:${c};stop-opacity:.45"/></linearGradient>`).join('')}</defs>`;
   el.innerHTML = s + '</svg>';
-  if (tipFn) bindTips(el, i => tipFn(+i));
+  if (tipFn) bindTips(el, i => tipFn(+i) + (onClick && !o.noHint ? '<div class="tr muted"><span>Bấm để lọc cả dashboard theo mốc này</span></div>' : ''));
   if (onClick) el.querySelectorAll('.band').forEach(h => { h.style.cursor = 'pointer'; h.addEventListener('click', () => { untip(); onClick(+h.dataset.tip); }); });
 }
 /* Horizontal bar list with value labels, tooltip and click */
@@ -433,6 +433,7 @@ function spark(vals, color, id) {
 /* ================= render ================= */
 let C = null, P = null;
 function render() {
+  { const bb = $('#backRange'); if (bb) { bb.hidden = !S.back; if (S.back) bb.textContent = '← Quay lại ' + (S.back.a === S.back.b ? dmy(S.back.a) : dmy(S.back.a) + ' – ' + dmy(S.back.b)); } }
   C = agg(S.from, S.to); const cr = cmpRange(); P = cr ? agg(cr[0], cr[1]) : null;
   const pEmpty = P && !P.totalN && !P.A.cost && !P.A.imp, pLabel = P ? (P.a === P.b ? dmy(P.a) : dmy(P.a) + ' – ' + dmy(P.b)) : '';
   if (pEmpty) P = null;
@@ -608,7 +609,7 @@ function kpiCharts(i, all, t) {
     lines: [{ vals: KPI_M.map((_, j) => kpiPlan(j).netRev), color: 'var(--label-2)', dash: '5 4', width: 1.8 }, { vals: act.map(x => x ? x.netRev : null), color: 'var(--c-blue)' }],
     yFmt: full, y2Fmt: short, barLabels: false, height: 240, every: 1, active: all ? null : i, aria: 'Kệ và Net Revenue kế hoạch so với thực tế theo tháng',
     tipFn: j => { const p = kpiPlan(j), a = act[j]; return `<b>Tháng ${KPI_M[j].slice(5)}/${KPI_M[j].slice(0, 4)}</b>` + tipRows([['Kệ KH / thực tế', `${full(p.u)} / ${a ? full(a.u) : '–'}`, 'var(--c-brand)'], ['Net GMV KH / thực tế', `${short(p.nmv)} / ${a ? short(a.nmv) : '–'}`], ['Net Revenue KH / thực tế', `${short(p.netRev)} / ${a ? short(a.netRev) : '–'}`, 'var(--c-blue)'], ['Profit KH / thực tế', `${short(p.profit)} / ${a ? short(a.profit) : '–'}`]]) + '<div class="tr muted"><span>Bấm để xem tháng này</span></div>'; },
-    onClick: j => { KPI_SEL = j; renderKpi(); } });
+    onClick: j => { KPI_SEL = j; renderKpi(); }, noHint: true });
   let labels, bars, cumA, cumP, tips;
   if (all) {
     labels = KPI_M.map(m => 'T' + +m.slice(5)); bars = act.map(x => x ? x.u : 0); let s1 = 0, s2 = 0;
@@ -695,7 +696,7 @@ function renderDaily() {
   C.ads.forEach(r => { const i = idx.get(keyOf(r.day)); if (i == null) return; cost[i] += r.cost; adsB[i].cost += r.cost; adsB[i].free += r.free; adsB[i].imp += r.imp; });
   const lab = k => g === 'month' ? monthLabel(monthKey(k)) : dm(k);
   const title = (k, i) => g === 'day' ? dmy(k) : g === 'week' ? `Tuần ${dm(Math.max(k, C.a))} – ${dm(Math.min(k + 6, C.b))}` : monthLabel(monthKey(k));
-  colChart($('#dailyChart'), { labels: starts.map(lab), series: [{ vals: units, color: 'var(--c-brand)' }],
+  colChart($('#dailyChart'), { onClick: i => focusBucket(keyOf, starts[i]), labels: starts.map(lab), series: [{ vals: units, color: 'var(--c-brand)' }],
     lines: [{ vals: nmv, color: 'var(--c-blue)' }, { vals: gmv, color: 'var(--label-2)', dash: '5 4', width: 1.8 }, { vals: cost, color: 'var(--c-ads)' }],
     yFmt: full, barLabel: v => full(v), y2Fmt: short, height: 290, aria: 'Sản phẩm bán, NMV, GMV và Ads theo ' + { day: 'ngày', week: 'tuần', month: 'tháng' }[g],
     tipFn: i => dayTip(title(starts[i], i), buckets[i], adsB[i]) });
@@ -739,7 +740,7 @@ function renderColors() {
   const lab = k => g === 'month' ? monthLabel(monthKey(k)) : dm(k);
   const title = k => g === 'day' ? dmy(k) : g === 'week' ? `Tuần ${dm(Math.max(k, C.a))} – ${dm(Math.min(k + 6, C.b))}` : monthLabel(monthKey(k));
   const tot = starts.map((_, i) => names.reduce((s, k) => s + M[k][i], 0));
-  colChart($('#colorChart'), { labels: starts.map(lab), series: names.map(k => ({ vals: M[k], color: cmap[k] })), yFmt: full, barLabel: v => full(v), height: 250,
+  colChart($('#colorChart'), { onClick: i => focusBucket(keyOf, starts[i]), labels: starts.map(lab), series: names.map(k => ({ vals: M[k], color: cmap[k] })), yFmt: full, barLabel: v => full(v), height: 250,
     aria: 'Sản phẩm bán theo màu', tipFn: i => `<b>${title(starts[i])}</b>` + tipRows(names.filter(k => M[k][i]).map(k => [k, `${M[k][i]} sp · ${pct(M[k][i] / (tot[i] || 1), 0)} · ${short(V[k][i])} ₫`, cmap[k]]).concat([['Tổng', tot[i] + ' sp']])) });
   $('#colorLegend').innerHTML = names.map(k => `<span><i class="lg-bar" style="--c:${cmap[k]}"></i>${esc(k)}</span>`).join('') + '<span>Cột chồng: số sản phẩm mỗi màu</span>';
   const first = {}; ORDERS.filter(o => !o.cx).forEach(o => colorLines([o]).forEach(l => { if (!first[l.color] || o.day < first[l.color]) first[l.color] = o.day; }));
@@ -767,7 +768,7 @@ function renderMix(card, cfg) {
   L.forEach(l => { const i = idx.get(keyOf(l.o.day)); if (i == null) return; V[l.k][i] += l.v; U[l.k][i] += l.u; });
   const lab = k => g === 'month' ? monthLabel(monthKey(k)) : dm(k), title = k => g === 'day' ? dmy(k) : g === 'week' ? `Tuần ${dm(Math.max(k, C.a))} – ${dm(Math.min(k + 6, C.b))}` : monthLabel(monthKey(k));
   const tot = starts.map((_, i) => names.reduce((a, k) => a + V[k][i], 0));
-  colChart(card.querySelector('.mx-chart'), { labels: starts.map(lab), series: names.map(k => ({ vals: V[k], color: cm[k] })), yFmt: short, height: 240, aria: cfg.title,
+  colChart(card.querySelector('.mx-chart'), { onClick: i => focusBucket(keyOf, starts[i]), labels: starts.map(lab), series: names.map(k => ({ vals: V[k], color: cm[k] })), yFmt: short, height: 240, aria: cfg.title,
     tipFn: i => `<b>${title(starts[i])}</b>` + tipRows(names.filter(k => V[k][i]).map(k => [k, `${short(V[k][i])} ₫ · ${pct(V[k][i] / (tot[i] || 1), 0)} · ${U[k][i]} ${cfg.unitShort.toLowerCase()}`, cm[k]]).concat([['Tổng NMV', money(tot[i])]])) });
   card.querySelector('.mx-legend').innerHTML = names.map(k => `<span><i class="lg-bar" style="--c:${cm[k]}"></i>${esc(k)}</span>`).join('') + '<span>Cột chồng: NMV</span>';
 }
@@ -853,7 +854,7 @@ function renderVideos() {
   const days = [...new Set([...V, ...L].map(x => x.day))].sort((a, b) => a - b);
   const ch = $('#videoChart');
   if (ch) { if (days.length) { const vm = new Map(V.map(x => [x.day, x])), lm = new Map(L.map(x => [x.day, x]));
-      colChart(ch, { labels: days.map(dm), series: [{ vals: days.map(d => (vm.get(d) || {}).views || 0), color: 'var(--c-indigo)' }, { vals: days.map(d => (lm.get(d) || {}).views || 0), color: 'var(--c-teal)' }],
+      colChart(ch, { onClick: i => focusDays(days[i], days[i]), labels: days.map(dm), series: [{ vals: days.map(d => (vm.get(d) || {}).views || 0), color: 'var(--c-indigo)' }, { vals: days.map(d => (lm.get(d) || {}).views || 0), color: 'var(--c-teal)' }],
         lines: [{ vals: days.map(d => ((vm.get(d) || {}).gmv || 0) + ((lm.get(d) || {}).gmv || 0)), color: 'var(--c-blue)' }], yFmt: full, y2Fmt: short, barLabels: false, height: 220, aria: 'Lượt xem video, live và doanh thu theo ngày',
         tipFn: i => { const v = vm.get(days[i]) || {}, l = lm.get(days[i]) || {}; return `<b>${dmy(days[i])}</b>` + tipRows([['Video: lượt xem', full(v.views || 0), 'var(--c-indigo)'], ['Video: doanh thu', full(v.gmv || 0) + ' ₫'], l.sess ? ['Live: phiên / người xem', `${l.sess} / ${full(l.viewers)}`, 'var(--c-teal)'] : null, l.sess ? ['Live: doanh thu', full(l.gmv || 0) + ' ₫'] : null]); } });
     } else ch.innerHTML = '<p class="empty-note">Không có hoạt động video/live trong khoảng này.</p>'; }
@@ -917,7 +918,7 @@ function renderPromos() {
     const a = k * DAY - TZ, b = a + DAY; hrs.push(sum(PROMO.fs.filter(f => f.b > a && f.a < b), f => (Math.min(f.b, b) - Math.max(f.a, a)) / 3600));
   }
   const series = ['fs', 'disc', 'deal', 'other'].filter(k => ser[k].some(v => v)).map(k => ({ vals: ser[k], color: SRC[k][1] }));
-  colChart($('#promoChart'), { labels, series: series.length ? series : [{ vals: ser.other, color: SRC.other[1] }], line: { vals: hrs, color: 'var(--c-indigo)' }, y2Fmt: v => num2(v) + 'h', height: 260,
+  colChart($('#promoChart'), { onClick: i => focusDays(C.a + i, C.a + i), labels, series: series.length ? series : [{ vals: ser.other, color: SRC.other[1] }], line: { vals: hrs, color: 'var(--c-indigo)' }, y2Fmt: v => num2(v) + 'h', height: 260,
     tipFn: i => { const k = C.a + i, os = dayOs[i].filter(o => !o.cx), sl = PROMO.fs.filter(f => dayKey(f.a) === k);
       return `<b>${dmy(k)}</b>` + tipRows(['fs', 'disc', 'deal', 'other'].filter(s2 => ser[s2][i]).map(s2 => [SRC[s2][0], `${money(ser[s2][i])} · ${os.filter(o => o.src === s2).length} đơn`, SRC[s2][1]]).concat([
         ['Giờ chạy Flash Sale', num2(hrs[i]) + ' giờ', 'var(--c-indigo)'], sl.length ? ['Khung giờ', sl.slice().sort((x, y) => x.a - y.a).map(f => hm(f.a) + '–' + hm(f.b) + ' @' + short(f.price)).join(', ')] : null])); } });
@@ -973,7 +974,7 @@ function renderHour() {
   const v = g.map(x => sum(x.filter(o => !o.cx), o => o.v)), cnt = g.map(x => x.filter(o => !o.cx).length);
   colChart($('#hourChart'), { labels: v.map((_, i) => i + 'h'), series: [{ vals: v, color: 'var(--c-brand)' }], line: { vals: cnt, color: 'var(--c-ads)' }, y2Fmt: full, height: 240, every: 3, active: S.hour, barLabels: false,
     tipFn: i => dayTip(`${i}h00 – ${i}h59`, g[i]) + `<div class="tr muted"><span>${S.hour === i ? 'Bấm để bỏ lọc giờ' : 'Bấm để lọc cả dashboard theo giờ này'}</span></div>`,
-    onClick: i => { S.hour = S.hour === i ? null : i; S.page = 0; render(); } });
+    onClick: i => { S.hour = S.hour === i ? null : i; S.page = 0; render(); }, noHint: true });
   const top = v.map((x, i) => [i, x]).filter(x => x[1]).sort((a, b) => b[1] - a[1]).slice(0, 3);
   $('#hourNote').textContent = top.length ? 'Khung giờ mạnh nhất: ' + top.map(([h, x]) => `${h}h (${short(x)} ₫)`).join(' · ') : 'Chưa có đơn trong khoảng này.';
   $('#clearHour').hidden = S.hour === null;
@@ -1040,7 +1041,7 @@ function renderAds() {
   bindTips($('#funnel'), i => `<b>${st[+i][0]}</b>` + tipRows([['Số lượng', full(st[+i][1])], +i ? ['Từ bước trước', pct(st[+i][1] / Math.max(st[+i - 1][1], 1), 2)] : null, ['So với lượt xem', pct(st[+i][1] / mx, 3)]]), '.fn');
   const labels = [], free = [], paid = [], gmv = [], rowsD = [];
   for (let k = C.a; k <= C.b; k++) { const r = ADS.find(x => x.day === k); labels.push(dm(k)); free.push(r ? r.free : 0); paid.push(r ? r.paid : 0); gmv.push(r ? r.gmv : 0); rowsD.push(r); }
-  colChart($('#adsChart'), { labels, series: [{ vals: free, color: 'var(--c-good)' }, { vals: paid, color: 'var(--c-blue)' }], line: { vals: gmv, color: 'var(--c-ads)' }, height: 250,
+  colChart($('#adsChart'), { onClick: i => focusDays(C.a + i, C.a + i), labels, series: [{ vals: free, color: 'var(--c-good)' }, { vals: paid, color: 'var(--c-blue)' }], line: { vals: gmv, color: 'var(--c-ads)' }, height: 250,
     tipFn: i => { const r = rowsD[i]; return `<b>${dmy(C.a + i)}</b>` + (r ? tipRows([['Chi phí (Shopee tặng)', money(r.free), 'var(--c-good)'], ['Chi phí (LF nạp)', money(r.paid), 'var(--c-blue)'], ['Doanh số Ads', money(r.gmv), 'var(--c-ads)'], ['ROAS', num2(r.cost ? r.gmv / r.cost : NaN)], ['Xem / click', `${full(r.imp)} / ${full(r.clk)}`], ['CTR', pct(r.clk / r.imp, 2)], ['Thêm giỏ / đơn', `${r.atc} / ${r.ord}`]]) : '<div class="tr muted"><span>Không chạy Ads</span></div>'); } });
   const rows = C.ads.filter(r => r.imp || r.cost).slice().reverse();
   $('#adsTable').innerHTML = rows.length ? `<table><thead><tr><th>Ngày</th><th class="r">Chi phí</th><th class="r">Nguồn</th><th class="r">Xem</th><th class="r">Click</th><th class="r">CTR</th><th class="r">Đơn</th><th class="r">Doanh số</th><th class="r">ROAS</th></tr></thead><tbody>` +
@@ -1105,7 +1106,11 @@ function syncControls() {
   $('#monthSel').value = S.preset.startsWith('m') && S.preset.length > 2 ? S.preset.slice(1) : '';
   $('#cmpSel').value = S.cmp; $('#skuSel').value = S.sku; $('#regionSel').value = S.region; $('#carrierSel').value = S.carrier;
 }
-function setRange(a, b, preset) { if (a > b) [a, b] = [b, a]; S.from = a; S.to = b; S.preset = preset || 'custom'; S.page = 0; S.prov = ''; store.set('lf-range', JSON.stringify({ a, b, p: S.preset })); render(); }
+/* bấm vào 1 ngày / 1 cột thời gian trên bất kỳ biểu đồ nào -> cả dashboard lọc theo khoảng đó */
+function focusDays(a, b) { if (a == null || (a === S.from && b === S.to)) return false; if (!S.back) S.back = { a: S.from, b: S.to, p: S.preset }; setRange(a, b, 'custom', true); return true; }
+function focusBucket(kf, k) { let a = null, b = null; for (let d = C.a; d <= C.b; d++) if (kf(d) === k) { if (a == null) a = d; b = d; } focusDays(a, b); }
+function backRange() { const r = S.back; if (!r) return; S.back = null; if (r.p && r.p !== 'custom' && !String(r.p).startsWith('m')) { const [a, b] = presetRange(r.p); setRange(a, b, r.p); } else setRange(r.a, r.b, r.p); }
+function setRange(a, b, preset, keepBack) { if (!keepBack) S.back = null; if (a > b) [a, b] = [b, a]; S.from = a; S.to = b; S.preset = preset || 'custom'; S.page = 0; S.prov = ''; store.set('lf-range', JSON.stringify({ a, b, p: S.preset })); render(); }
 let SKU_OPTS = [];
 const fold = t => String(t || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/đ/gi, 'd').toLowerCase();
 function fillSkuSel(q) {
@@ -1137,6 +1142,7 @@ function bind() {
   $('#delivCsv')?.addEventListener('click', exportDelivCSV);
   $('#handCsv')?.addEventListener('click', exportHandCSV);
   $('#pfSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setPf(b.dataset.pf); });
+  $('#backRange').addEventListener('click', backRange);
   $('#resetFilters').addEventListener('click', () => { Object.assign(S, { sku: '', region: '', carrier: '', pf: '', hour: null, prov: '', q: '', status: '', page: 0 }); store.set('lf-pf-' + SHOP, ''); $('#orderSearch').value = ''; $('#skuFind').value = ''; fillSkuSel(''); $$('#statusSeg button').forEach(b => b.classList.toggle('on', !b.dataset.s)); render(); });
   $('#clearHour').addEventListener('click', () => { S.hour = null; render(); });
   $('#wardBack').addEventListener('click', () => { S.prov = ''; renderProv(); renderWard(); });
@@ -1505,7 +1511,9 @@ function ldBars(id, rows, fmt = full) { const el = document.getElementById(id); 
 function renderLiveDeep() {
   const el = $('#liveDeep'); if (!el) return;
   if (!LIVE_S.length) { el.hidden = true; return; } el.hidden = false;
-  const pfs = [...new Set(LIVE_S.map(x => x.pf))], ss = LIVE_S.filter(x => !LD.pf || x.pf === LD.pf);
+  const inR = x => { const d = dayKey(x.start); return d >= S.from && d <= S.to; }, inRange = LIVE_S.filter(inR), useAll = LD.all || !inRange.length;
+  const base = useAll ? LIVE_S : inRange, pfs = [...new Set(base.map(x => x.pf))], ss = base.filter(x => !LD.pf || x.pf === LD.pf);
+  if (!ss.length) { LD.pf = ''; return renderLiveDeep(); }
   if (!ss.find(x => x.pf + x.id === LD.sel)) LD.sel = ss[0] ? ss[0].pf + ss[0].id : null;
   const A = liveAgg(ss), cur = ss.find(x => x.pf + x.id === LD.sel), I = liveInsights(ss), aT = liveAgg(LIVE_S.filter(x => x.pf === 'tiktok')), aS = liveAgg(LIVE_S.filter(x => x.pf === 'shopee'));
   const first = Math.min(...ss.map(x => x.start)), last = Math.max(...ss.map(x => x.start)), upd = META.liveAt ? vnTime(META.liveAt).txt : '';
@@ -1554,15 +1562,16 @@ function renderLiveDeep() {
       ${cur.cmts.length ? `<details class="ld-q"><summary>Câu hỏi tiêu biểu của người xem</summary><ul>${cmtInsight(cur.cmts).qs.slice(0, 30).map(q => `<li>${esc(q.replace(/@\S+/g, '@…').slice(0, 140))}</li>`).join('')}</ul></details>` : ''}</div>`;
     LD._prods = prods;
   }
-  el.innerHTML = `<div class="ld-hero"><div><p class="ld-kicker">Báo cáo livestream · Nikon Việt Nam</p><h3>Shopee Live & TikTok LIVE</h3><p>${vnTime(first).txt.slice(0, 5)} – ${vnTime(last).txt.slice(0, 5)}/${new Date((last + 7 * 3600) * 1000).getUTCFullYear()} · ${A.n} phiên · cập nhật ${upd}</p></div>
-    <div class="ld-hero-r no-print"><div class="seg" id="ldSeg"><button data-pf="" class="${!LD.pf ? 'on' : ''}">Tất cả</button>${pfs.map(p => `<button data-pf="${p}" class="${LD.pf === p ? 'on' : ''}">${LV_PF[p].name}</button>`).join('')}</div><button class="btn-ghost sm" id="ldPrint">Xuất báo cáo PDF</button></div></div>
+  el.innerHTML = `<div class="ld-hero"><div><p class="ld-kicker">Báo cáo livestream · Nikon Việt Nam</p><h3>Shopee Live & TikTok LIVE</h3><p>${vnTime(first).txt.slice(0, 5)} – ${vnTime(last).txt.slice(0, 5)}/${new Date((last + 7 * 3600) * 1000).getUTCFullYear()} · ${A.n} phiên · cập nhật ${upd}${useAll ? (LD.all ? '' : ' · không có phiên trong khoảng ngày đang chọn, đang hiện tất cả') : ' · theo khoảng ngày đang chọn'}</p></div>
+    <div class="ld-hero-r no-print"><div class="seg" id="ldSeg"><button data-pf="" class="${!LD.pf ? 'on' : ''}">Tất cả</button>${pfs.map(p => `<button data-pf="${p}" class="${LD.pf === p ? 'on' : ''}">${LV_PF[p].name}</button>`).join('')}</div><label class="ld-all"><input type="checkbox" id="ldAll"${LD.all ? ' checked' : ''}> Tất cả phiên</label><button class="btn-ghost sm" id="ldPrint">Xuất báo cáo PDF</button></div></div>
     <div class="ld-stats">${tiles}</div><div class="ld-grid2">${timeline}${cmp || `<div class="ld-card"><h4>Phễu tổng</h4><p class="card-sub">Chỉ có một sàn trong bộ lọc.</p></div>`}</div>${audience}${traffic}${ins}${table}${detail}`;
   $$('#ldSeg button').forEach(b => b.addEventListener('click', () => { LD.pf = b.dataset.pf; renderLiveDeep(); }));
+  $('#ldAll').addEventListener('change', e => { LD.all = e.target.checked; renderLiveDeep(); });
   $('#ldPrint').addEventListener('click', () => { document.body.classList.add('print-live'); setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('print-live'), 500); }, 50); });
-  $$('#liveDeep .ld-row').forEach(r => r.addEventListener('click', () => { LD.sel = r.dataset.k; renderLiveDeep(); const d = $('#liveDeep .ld-detail'); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
+  $$('#liveDeep .ld-row').forEach(r => r.addEventListener('click', () => { LD.sel = r.dataset.k; const x = LIVE_S.find(y => y.pf + y.id === LD.sel); if (x && !LD.all) { const d = dayKey(x.start); if (d !== S.from || d !== S.to) { focusDays(d, d); return; } } renderLiveDeep(); const d = $('#liveDeep .ld-detail'); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   // biểu đồ
   const tl = ss.slice().sort((a, b) => a.start - b.start), tlLab = tl.map(x => vnTime(x.start).txt.slice(0, 5));
-  colChart($('#ldTimeline'), { labels: tlLab, series: pfs.map(p => ({ vals: tl.map(x => x.pf === p ? x.uv : 0), color: LV_PF[p].c })), lines: [{ vals: tl.map(x => Math.round(x.avgWatch || 0)), color: 'var(--c-teal)' }], yFmt: full, y2Fmt: v => full(v) + 's', barLabel: full, height: 240, every: 1, aria: 'Người xem theo từng phiên',
+  colChart($('#ldTimeline'), { onClick: i => { LD.sel = tl[i].pf + tl[i].id; const d = dayKey(tl[i].start); if (LD.all || !focusDays(d, d)) renderLiveDeep(); }, active: tl.findIndex(x => x.pf + x.id === LD.sel), labels: tlLab, series: pfs.map(p => ({ vals: tl.map(x => x.pf === p ? x.uv : 0), color: LV_PF[p].c })), lines: [{ vals: tl.map(x => Math.round(x.avgWatch || 0)), color: 'var(--c-teal)' }], yFmt: full, y2Fmt: v => full(v) + 's', barLabel: full, height: 240, every: 1, aria: 'Người xem theo từng phiên',
     tipFn: i => `<b>${esc(tl[i].title)}</b>` + tipRows([['Sàn', LV_PF[tl[i].pf].name, LV_PF[tl[i].pf].c], ['Bắt đầu', vnTime(tl[i].start).txt], ['Người xem', full(tl[i].uv)], ['Đồng thời cao nhất', tl[i].pcu != null ? full(tl[i].pcu) : '–'], ['Xem TB', fmtSec(tl[i].avgWatch), 'var(--c-teal)'], ['Bình luận', full(tl[i].comments)], ['Đơn đặt', full(tl[i].orders)]]) });
   const GC = { Nam: 'var(--c-blue)', Nữ: 'var(--c-indigo)', 'Không rõ': 'var(--label-3)' };
   ldDonut('ldGenT', sumObj(ttProfs, 'gender'), 'Người xem', GC); ldDonut('ldGenS', sumObj(spProfs, 'gender'), 'Người xem', GC);

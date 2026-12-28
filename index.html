@@ -15,7 +15,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:opsz,wght@14..32,400..700&display=swap">
-<link rel="stylesheet" href="assets/styles.css?v=52">
+<link rel="stylesheet" href="assets/styles.css?v=53">
 </head>
 <body>
 
@@ -99,7 +99,7 @@
   <div class="main" id="main">
     <header class="toolbar glass" id="toolbar">
       <button class="icon-btn only-mobile" id="openFilters" aria-label="Mở bộ lọc"><svg viewBox="0 0 24 24"><path d="M4 6h16M7 12h10M10 18h4"/></svg></button>
-      <div class="tb-title"><span id="tbTitle">Tổng quan</span><span class="tb-range" id="tbRange">—</span></div>
+      <div class="tb-title"><span id="tbTitle">Tổng quan</span><span class="tb-range" id="tbRange">—</span><button class="btn-ghost sm back-range" id="backRange" hidden></button></div>
       <div class="tb-right">
         <span class="chip-live" id="chipLive"><i></i>—</span>
         <a class="btn-ghost sm" id="updBtn" href="sync.html" target="_blank" rel="noopener" title="Mở trang đồng bộ: kéo nút ⚡ lên thanh dấu trang, rồi bấm nó trong Kênh Người Bán Shopee">⚡ Cập nhật dữ liệu</a>
@@ -408,7 +408,7 @@
 </div>
 
 <div class="tooltip" id="tooltip" role="status"></div>
-<script src="assets/app.js?v=52"></script>
+<script src="assets/app.js?v=53"></script>
 <script>if ('serviceWorker' in navigator) addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));</script>
 </body>
 </html>

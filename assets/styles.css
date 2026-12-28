@@ -733,3 +733,4 @@ body[data-role] .role-sec { padding-top: 8px; }
   body.print-live .ld-q ul { max-height: none; }
 }
 .ld-card .bl { background: transparent; } .ld-card .blist { gap: 2px; }
+.back-range { margin-left: 8px; } .ld-all { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: rgba(255,255,255,.85); cursor: pointer; }
