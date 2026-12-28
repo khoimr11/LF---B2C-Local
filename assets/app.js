@@ -220,7 +220,7 @@ function prepare(d) {
   ORDERS.forEach(o => { if (o.ward && !WARD_PREFIX.test(o.ward)) { const m = [...(fullW[o.prov] || [])].find(w => w.endsWith(o.ward)); o.ward = m || '…' + o.ward; } if (!o.ward) o.ward = 'Không rõ'; });
   ORDERS.forEach(remapPlace);
 
-  VIDEOS = (d.videos || []).map(r => ({ t: r[0], title: r[1], views: r[2] || 0, likes: r[3] || 0, cmt: r[4] || 0, prods: r[5] || 0, dur: r[6] || '' })).sort((x, y) => y.t - x.t); VIDAT = d.videosAt || null; LIVES = d.lives || []; VLM = d.vlMonths || {}; LIVE_S = normLive(d.liveRaw);
+  VIDEOS = (d.videos || []).map(r => ({ t: r[0], title: r[1], views: r[2] || 0, likes: r[3] || 0, cmt: r[4] || 0, prods: r[5] || 0, dur: r[6] || '' })).sort((x, y) => y.t - x.t); VIDAT = d.videosAt || null; LIVES = d.lives || []; VLM = d.vlMonths || {}; LIVE_S = normLive(d.liveRaw); LIVE_PROF = liveProfiles(d.liveMeta);
   // [ngày, xem, người xem, xem >3s, tg xem TB ms, GMV đặt, GMV xác nhận, đơn đặt, đơn xác nhận, sp, người mua, thêm giỏ, hiển thị SP, click SP, thích, bình luận, chia sẻ, follow mới, tỷ lệ xem hết]
   VDAY = (d.videoDaily || []).map(r => ({ day: dayKey(r[0]), views: r[1], viewers: r[2], eff: r[3], avgMs: r[4], gmvP: r[5], gmv: r[6], ordP: r[7], ord: r[8], items: r[9], buyers: r[10], atc: r[11], imp: r[12], clk: r[13], like: r[14], cmt: r[15], share: r[16], fol: r[17] }));
   // [ngày, số phiên, tổng thời lượng ms, người xem, lượt xem, PCU, tg xem TB ms, người xem tương tác, GMV đặt, GMV xác nhận, đơn đặt, đơn xác nhận, sp, người mua, thêm giỏ, click SP, thích, bình luận, chia sẻ, follow mới]
@@ -1477,56 +1477,107 @@ function liveInsights(ss) {
   return { good, opp, next };
 }
 
+/* hồ sơ người xem theo phiên: data.liveMeta.shopeeProfiles / ttProfiles */
+function liveProfiles(meta) {
+  const out = {}, sp = (meta && meta.shopeeProfiles) || {}, tp = (meta && meta.ttProfiles) || {};
+  Object.entries(sp).forEach(([id, p]) => { const g = t => ((p.viewer || []).find(x => x.type === t) || { d: [] }).d;
+    const G = { Nam: 0, Nữ: 0, 'Không rõ': 0 }; g('gender').forEach(([k, v]) => G[k === 'Male' ? 'Nam' : k === 'Female' ? 'Nữ' : 'Không rõ'] += v);
+    const AGE = {}; g('age').forEach(([k, v]) => { const n = k === 'unknown' ? 'Không rõ' : k === '35-44' || k === '45+' ? '35+' : k; AGE[n] = (AGE[n] || 0) + v; });
+    const F = {}; g('identity').forEach(([k, v]) => F[k === 'follower' ? 'Người theo dõi' : 'Chưa theo dõi'] = v);
+    out['shopee' + id] = { gender: G, age: AGE, fans: F, region: {} }; });
+  Object.entries(tp).forEach(([id, p]) => { if (!p) return; const G = { Nam: 0, Nữ: 0, 'Không rõ': 0 }, AGE = {}, R = {};
+    (p.all_gender_distribution || []).forEach(x => G[x.type === 21 ? 'Nam' : x.type === 22 ? 'Nữ' : 'Không rõ'] += x.cnt);
+    (p.all_age_distribution || []).forEach(x => { const n = { 3: '18-24', 4: '25-34', 5: '35+' }[x.type] || 'Không rõ'; AGE[n] = (AGE[n] || 0) + x.cnt; });
+    (p.all_state_distribution || []).forEach(x => R[x.key.replace('Ho Chi Minh', 'TP.HCM').replace('Ha Noi', 'Hà Nội').replace('Binh Duong', 'Bình Dương').replace('Dong Nai', 'Đồng Nai').replace('Da Nang', 'Đà Nẵng')] = +x.value);
+    out['tiktok' + id] = { gender: G, age: AGE, fans: {}, region: R }; });
+  return out;
+}
+let LIVE_PROF = {};
+const LV_COL = ['var(--c-indigo)', 'var(--c-ads)', 'var(--c-teal)', 'var(--c-blue)', 'var(--c-amber)', '#a9a3b5', 'var(--c-brand)', 'var(--label-3)'];
+const sumObj = (list, k) => { const o = {}; list.forEach(p => Object.entries((p && p[k]) || {}).forEach(([a, v]) => o[a] = (o[a] || 0) + v)); return o; };
+function ldDonut(id, obj, unit, colors) { const el = document.getElementById(id); if (!el) return; const parts = Object.entries(obj).filter(e => e[1] > 0).map(([l, v], i) => ({ l, v, c: (colors && colors[l]) || LV_COL[i % LV_COL.length] })), tot = parts.reduce((a, p) => a + p.v, 0);
+  if (!tot) { el.innerHTML = '<p class="empty-note">Sàn chưa cung cấp</p>'; return; }
+  const box = document.createElement('div'); el.innerHTML = ''; el.appendChild(box); const top = parts.slice().sort((a, b) => b.v - a.v)[0];
+  donut(box, parts, pct(top.v / tot, 0), top.l.replace(/\s*\(.*\)$/, '').slice(0, 16), p => `<b>${esc(p.l)}</b>` + tipRows([[unit, full(p.v)], ['Tỷ trọng', pct(p.v / tot, 1)]]));
+  el.insertAdjacentHTML('beforeend', `<div class="ld-lg">${parts.map(p => `<span><i style="background:${p.c}"></i>${esc(p.l)} <b>${pct(p.v / tot, 0)}</b></span>`).join('')}</div>`); }
+function ldBars(id, rows, fmt = full) { const el = document.getElementById(id); if (!el) return; if (!rows.length) { el.innerHTML = '<p class="empty-note">Sàn chưa cung cấp</p>'; return; }
+  barList(el, rows.map(r => ({ l: r[0], v: r[1], label: fmt(r[1]), c: r[2] || 'var(--c-indigo)', sub: r[3] || '' }))); }
 function renderLiveDeep() {
   const el = $('#liveDeep'); if (!el) return;
   if (!LIVE_S.length) { el.hidden = true; return; } el.hidden = false;
   const pfs = [...new Set(LIVE_S.map(x => x.pf))], ss = LIVE_S.filter(x => !LD.pf || x.pf === LD.pf);
   if (!ss.find(x => x.pf + x.id === LD.sel)) LD.sel = ss[0] ? ss[0].pf + ss[0].id : null;
-  const A = liveAgg(ss), cur = ss.find(x => x.pf + x.id === LD.sel), I = liveInsights(ss);
-  const seg = `<div class="seg" id="ldSeg"><button data-pf="" class="${!LD.pf ? 'on' : ''}">Tất cả</button>${pfs.map(p => `<button data-pf="${p}" class="${LD.pf === p ? 'on' : ''}">${LV_PF[p].name}</button>`).join('')}</div>`;
-  const tiles = [
-    [full(A.n) + ' phiên', 'Tổng ' + fmtDur(A.dur) + ' phát sóng'], [full(A.uv), 'Người xem (tổng các phiên)'], [full(A.pcu), 'Người xem đồng thời cao nhất'],
-    [fmtSec(A.avgWatch), 'Thời gian xem TB / lượt'], [full(A.comments), 'Bình luận · ' + full(A.likes) + ' thích'], [A.follows ? '+' + full(A.follows) : '–', 'Người theo dõi mới'],
-    [full(A.pClicks), 'Click sản phẩm · ' + full(A.atc) + ' thêm giỏ'], [A.orders ? full(A.orders) + ' đơn' : '0 đơn', A.gmv ? short(A.gmv) + ' ₫ đặt · ' + short(A.confGmv) + ' ₫ xác nhận' : 'Chưa phát sinh đơn']
-  ].map(([b, s]) => `<div><b>${b}</b><span>${s}</span></div>`).join('');
-  const rows = ss.map(x => { const v = vnTime(x.start), sel = x.pf + x.id === LD.sel;
-    return `<tr class="ld-row${sel ? ' on' : ''}" data-k="${x.pf + x.id}"><td><span class="pf-tag" style="--c:${LV_PF[x.pf].c}">${x.pf === 'tiktok' ? 'TikTok' : 'Shopee'}</span></td><td>${v.day} ${v.txt}</td><td class="ld-t">${esc(x.title)}</td><td class="r">${fmtDur(x.dur)}</td><td class="r">${x.impressions ? full(x.impressions) : '–'}</td><td class="r">${x.enter != null ? pct(x.enter, 1) : '–'}</td><td class="r">${full(x.uv)}</td><td class="r">${x.pcu != null ? full(x.pcu) : '–'}</td><td class="r">${x.acu != null ? full(Math.round(x.acu)) : '–'}</td><td class="r">${fmtSec(x.avgWatch)}</td><td class="r">${full(x.comments)}</td><td class="r">${x.follows != null ? full(x.follows) : '–'}</td><td class="r">${full(x.pClicks)}</td><td class="r">${full(x.atc)}</td><td class="r">${full(x.orders)}</td><td class="r">${x.gmv ? short(x.gmv) : '0'}</td></tr>`; }).join('');
-  const table = `<div class="tbl-scroll"><table class="ld-table"><thead><tr><th>Sàn</th><th>Bắt đầu</th><th>Phiên</th><th class="r">Thời lượng</th><th class="r">Hiển thị</th><th class="r">Vào phòng</th><th class="r">Người xem</th><th class="r">Đồng thời cao nhất</th><th class="r">Đồng thời TB</th><th class="r">Xem TB</th><th class="r">Bình luận</th><th class="r">Follow mới</th><th class="r">Click SP</th><th class="r">Thêm giỏ</th><th class="r">Đơn đặt</th><th class="r">GMV đặt</th></tr></thead><tbody>${rows}</tbody></table></div><p class="card-sub">Bấm vào một phiên để xem chi tiết bên dưới. “Hiển thị” và “Vào phòng” chỉ TikTok cung cấp.</p>`;
-  const ins = `<div class="ld-ins"><div class="ld-col good"><h4>Điểm tích cực</h4><ul>${I.good.map(t => `<li>${t}</li>`).join('') || '<li>Chưa đủ dữ liệu.</li>'}</ul></div>
-    <div class="ld-col opp"><h4>Cơ hội cải thiện</h4><ul>${I.opp.map(t => `<li>${t}</li>`).join('') || '<li>Chưa thấy điểm nổi bật cần lưu ý.</li>'}</ul></div>
+  const A = liveAgg(ss), cur = ss.find(x => x.pf + x.id === LD.sel), I = liveInsights(ss), aT = liveAgg(LIVE_S.filter(x => x.pf === 'tiktok')), aS = liveAgg(LIVE_S.filter(x => x.pf === 'shopee'));
+  const first = Math.min(...ss.map(x => x.start)), last = Math.max(...ss.map(x => x.start)), upd = META.liveAt ? vnTime(META.liveAt).txt : '';
+  const tile = (ic, b, s, c) => `<div class="ld-stat" style="--c:${c}"><i>${ic}</i><b>${b}</b><span>${s}</span></div>`;
+  const tiles = [tile('▶', full(A.n), 'phiên · ' + fmtDur(A.dur), 'var(--c-indigo)'), tile('👁', full(A.uv), 'người xem', 'var(--c-blue)'), tile('⚡', full(A.pcu), 'đồng thời cao nhất', 'var(--c-amber)'), tile('⏱', fmtSec(A.avgWatch), 'xem TB / lượt', 'var(--c-teal)'),
+    tile('💬', full(A.comments), 'bình luận · ' + short(A.likes) + ' thích', 'var(--c-ads)'), tile('➕', A.follows ? full(A.follows) : '–', 'follow mới', 'var(--c-indigo)'), tile('🛒', full(A.pClicks), 'click SP · ' + full(A.atc) + ' giỏ', 'var(--c-blue)'), tile('₫', A.gmv ? short(A.gmv) : '0', full(A.orders) + ' đơn đặt', 'var(--c-teal)')].join('');
+  // so sánh 2 sàn
+  const cmpRows = [['Người xem', 'uv'], ['Đồng thời cao nhất', 'pcu'], ['Bình luận', 'comments'], ['Lượt thích', 'likes'], ['Follow mới', 'follows'], ['Click sản phẩm', 'pClicks'], ['Thêm giỏ', 'atc'], ['Đơn đặt', 'orders']];
+  const cmp = pfs.length > 1 ? `<div class="ld-card"><h4>Shopee Live vs TikTok LIVE</h4><div class="ld-vs"><div class="ld-vs-h"><span style="color:var(--c-ads)">Shopee · ${aS.n} phiên</span><span></span><span style="color:var(--c-indigo)">TikTok · ${aT.n} phiên</span></div>${cmpRows.map(([l, k]) => { const a = aS[k] || 0, b = aT[k] || 0, m = Math.max(a, b, 1);
+      return `<div class="ld-vs-r"><span class="ld-vs-b l"><b>${full(a)}</b><i style="width:${(a / m * 100).toFixed(1)}%"></i></span><em>${l}</em><span class="ld-vs-b r"><i style="width:${(b / m * 100).toFixed(1)}%"></i><b>${full(b)}</b></span></div>`; }).join('')}</div></div>` : '';
+  const timeline = `<div class="ld-card"><h4>Người xem theo từng phiên</h4><div class="chart" id="ldTimeline"></div><div class="legend">${pfs.map(p => `<span><i class="lg-bar" style="--c:${LV_PF[p].c}"></i>${LV_PF[p].name}</span>`).join('')}<span><i class="lg-line" style="--c:var(--c-teal)"></i>Thời gian xem TB (giây, trục phải)</span></div></div>`;
+  // khán giả
+  const profs = ss.map(x => LIVE_PROF[x.pf + x.id]).filter(Boolean), ttProfs = ss.filter(x => x.pf === 'tiktok').map(x => LIVE_PROF['tiktok' + x.id]).filter(Boolean), spProfs = ss.filter(x => x.pf === 'shopee').map(x => LIVE_PROF['shopee' + x.id]).filter(Boolean);
+  const region = {}; ss.filter(x => x.pf === 'tiktok').forEach(x => { const p = LIVE_PROF['tiktok' + x.id]; if (p) Object.entries(p.region).forEach(([k, v]) => region[k] = (region[k] || 0) + v * x.uv); });
+  const audience = `<div class="ld-sec"><h3 class="ld-sh">Chân dung người xem</h3><div class="ld-grid4">
+    ${ttProfs.length ? `<div class="ld-card"><h4>Giới tính · TikTok</h4><div id="ldGenT" class="ld-dn"></div></div>` : ''}${spProfs.length ? `<div class="ld-card"><h4>Giới tính · Shopee</h4><div id="ldGenS" class="ld-dn"></div></div>` : ''}
+    <div class="ld-card"><h4>Độ tuổi</h4><div id="ldAge"></div></div><div class="ld-card"><h4>Khu vực (TikTok, ước tính)</h4><div id="ldReg"></div></div>
+    ${spProfs.length ? `<div class="ld-card"><h4>Người theo dõi · Shopee</h4><div id="ldFan" class="ld-dn"></div></div>` : ''}</div>
+    <p class="card-sub">Theo dữ liệu người xem sàn cung cấp cho các phiên đang lọc. Khu vực TikTok là tỷ trọng ước tính theo người xem từng phiên.</p></div>`;
+  // lưu lượng + bình luận
+  const srcBy = pf => { const o = {}; ss.filter(x => x.pf === pf).forEach(x => x.sources.forEach(s => o[s.name] = (o[s.name] || 0) + s.views)); return o; };
+  const allC = ss.flatMap(x => x.cmts), ci = allC.length ? cmtInsight(allC) : null;
+  const traffic = `<div class="ld-sec"><h3 class="ld-sh">Lưu lượng & tương tác</h3><div class="ld-grid4">
+    ${pfs.includes('tiktok') && (!LD.pf || LD.pf === 'tiktok') ? `<div class="ld-card"><h4>Nguồn lượt xem · TikTok</h4><div id="ldSrcT" class="ld-dn"></div></div>` : ''}${pfs.includes('shopee') && (!LD.pf || LD.pf === 'shopee') ? `<div class="ld-card"><h4>Nguồn lượt xem · Shopee</h4><div id="ldSrcS" class="ld-dn"></div></div>` : ''}
+    ${ci ? `<div class="ld-card"><h4>Chủ đề bình luận · ${full(allC.length)} bình luận</h4><div id="ldCmt" class="ld-dn"></div></div><div class="ld-card"><h4>Mẫu máy / ống kính được hỏi</h4><div id="ldModel"></div></div>` : ''}</div></div>`;
+  const ins = `<div class="ld-sec"><h3 class="ld-sh">Nhận định</h3><div class="ld-ins"><div class="ld-col good"><h4>Điểm tích cực</h4><ul>${I.good.map(t => `<li>${t}</li>`).join('') || '<li>Chưa đủ dữ liệu.</li>'}</ul></div>
+    <div class="ld-col opp"><h4>Cơ hội cải thiện</h4><ul>${I.opp.map(t => `<li>${t}</li>`).join('') || '<li>Chưa thấy điểm cần lưu ý.</li>'}</ul></div>
     <div class="ld-col next"><h4>Gợi ý thử nghiệm cho các buổi tới</h4><ul>${I.next.map(t => `<li>${t}</li>`).join('') || '<li>—</li>'}</ul></div></div>
-    <p class="card-sub">Nhận định được tính tự động từ số liệu sàn cung cấp sau mỗi lần cập nhật, chỉ nhằm hỗ trợ hai team cùng nhìn một bộ số liệu và thống nhất hướng thử nghiệm.</p>`;
+    <p class="card-sub">Nhận định tính tự động từ số liệu sàn sau mỗi lần cập nhật, để hai team cùng nhìn một bộ số liệu và thống nhất hướng thử nghiệm.</p></div>`;
+  const rows = ss.map(x => { const v = vnTime(x.start), sel = x.pf + x.id === LD.sel;
+    return `<tr class="ld-row${sel ? ' on' : ''}" data-k="${x.pf + x.id}"><td><span class="pf-tag" style="--c:${LV_PF[x.pf].c}">${x.pf === 'tiktok' ? 'TikTok' : 'Shopee'}</span></td><td>${v.day} ${v.txt}</td><td class="ld-t">${esc(x.title)}</td><td class="r">${fmtDur(x.dur)}</td><td class="r">${x.impressions ? full(x.impressions) : '–'}</td><td class="r">${x.enter != null ? pct(x.enter, 1) : '–'}</td><td class="r">${full(x.uv)}</td><td class="r">${x.pcu != null ? full(x.pcu) : '–'}</td><td class="r">${fmtSec(x.avgWatch)}</td><td class="r">${full(x.comments)}</td><td class="r">${x.follows != null ? full(x.follows) : '–'}</td><td class="r">${full(x.pClicks)}</td><td class="r">${full(x.atc)}</td><td class="r">${full(x.orders)}</td><td class="r">${x.gmv ? short(x.gmv) : '0'}</td></tr>`; }).join('');
+  const table = `<div class="ld-sec"><h3 class="ld-sh">Từng phiên live</h3><div class="tbl-scroll"><table class="ld-table"><thead><tr><th>Sàn</th><th>Bắt đầu</th><th>Phiên</th><th class="r">Thời lượng</th><th class="r">Hiển thị</th><th class="r">Vào phòng</th><th class="r">Người xem</th><th class="r">Đồng thời max</th><th class="r">Xem TB</th><th class="r">Bình luận</th><th class="r">Follow</th><th class="r">Click SP</th><th class="r">Giỏ</th><th class="r">Đơn</th><th class="r">GMV đặt</th></tr></thead><tbody>${rows}</tbody></table></div><p class="card-sub no-print">Bấm vào một phiên để xem chi tiết. “Hiển thị” và “Vào phòng” chỉ TikTok cung cấp.</p></div>`;
   let detail = '';
   if (cur) {
-    const v = vnTime(cur.start), steps = cur.pf === 'tiktok'
-      ? [['Lượt hiển thị phòng live', cur.impressions], ['Lượt xem', cur.pv], ['Xem trên 1 phút', cur.watch1m], ['Lượt hiển thị sản phẩm', cur.pViews], ['Click sản phẩm', cur.pClicks], ['Thêm vào giỏ', cur.atc], ['Đơn đặt', cur.orders]]
-      : [['Lượt xem', cur.pv], ['Người xem', cur.uv], ['Click sản phẩm', cur.pClicks], ['Thêm vào giỏ', cur.atc], ['Đơn đặt', cur.orders], ['Đơn xác nhận', cur.confOrders]];
+    const v = vnTime(cur.start), steps = cur.pf === 'tiktok' ? [['Hiển thị phòng live', cur.impressions], ['Lượt xem', cur.pv], ['Xem trên 1 phút', cur.watch1m], ['Hiển thị sản phẩm', cur.pViews], ['Click sản phẩm', cur.pClicks], ['Thêm vào giỏ', cur.atc], ['Đơn đặt', cur.orders]] : [['Lượt xem', cur.pv], ['Người xem', cur.uv], ['Click sản phẩm', cur.pClicks], ['Thêm vào giỏ', cur.atc], ['Đơn đặt', cur.orders], ['Đơn xác nhận', cur.confOrders]];
     const grp = cur.pf === 'tiktok' ? [['Thu hút & giữ chân', steps.slice(0, 3)], ['Sản phẩm & chốt đơn', steps.slice(3)]] : [['Từ người xem đến đơn', steps]];
     const funnel = grp.map(([h, g]) => { const st = g.filter(s => s[1] != null), mx = Math.max(1, ...st.map(s => s[1]));
-      return `<p class="ld-fh">${h}</p><div class="ld-funnel">${st.map((s, i) => { const r = i && st[i - 1][1] ? s[1] / st[i - 1][1] : null; return `<div class="ld-f"><span class="ld-fl">${s[0]}</span><span class="ld-fb"><i style="width:${Math.max(1.5, s[1] / mx * 100).toFixed(1)}%;background:${LV_PF[cur.pf].c}"></i></span><b>${full(s[1])}</b><em>${r != null && r <= 1 ? pct(r, 1) : ''}</em></div>`; }).join('')}</div>`; }).join('');
-    const srcTot = cur.sources.reduce((a, s) => a + s.views, 0) || 1;
-    const srcs = `<table class="ld-mini"><thead><tr><th>Nguồn</th><th class="r">Lượt xem</th><th class="r">Tỷ trọng</th>${cur.pf === 'tiktok' ? '<th class="r">Hiển thị</th><th class="r">Vào phòng</th>' : ''}</tr></thead><tbody>${cur.sources.map(s => `<tr><td>${esc(s.name)}</td><td class="r">${full(s.views)}</td><td class="r">${pct(s.views / srcTot, 0)}</td>${cur.pf === 'tiktok' ? `<td class="r">${full(s.show)}</td><td class="r">${pct(s.enter, 1)}</td>` : ''}</tr>`).join('') || '<tr><td colspan="5" class="muted">Không có dữ liệu</td></tr>'}</tbody></table>`;
-    const prods = cur.products.filter(p => p.expo || p.clicks || p.atc || p.orders).sort((a, b) => (b.gmv - a.gmv) || (b.clicks - a.clicks));
-    const ptab = `<table class="ld-mini"><thead><tr><th>Sản phẩm</th>${cur.pf === 'tiktok' ? '<th class="r">Hiển thị</th>' : ''}<th class="r">Click</th><th class="r">Thêm giỏ</th><th class="r">Đơn</th><th class="r">GMV đặt</th>${cur.pf === 'tiktok' ? '<th class="r">Tồn kho</th>' : ''}</tr></thead><tbody>${prods.map(p => `<tr><td class="ld-t">${p.pinned ? '📌 ' : ''}${esc(p.name.slice(0, 70))}</td>${cur.pf === 'tiktok' ? `<td class="r">${full(p.expo)}</td>` : ''}<td class="r">${full(p.clicks)}</td><td class="r">${full(p.atc)}</td><td class="r">${full(p.orders || p.units || 0)}</td><td class="r">${p.gmv ? short(p.gmv) : '0'}</td>${cur.pf === 'tiktok' ? `<td class="r${p.stock != null && p.stock <= 3 ? ' bad' : ''}">${p.stock ?? '–'}</td>` : ''}</tr>`).join('') || '<tr><td colspan="7" class="muted">Không có sản phẩm được tương tác</td></tr>'}</tbody></table>`;
-    const ci = cur.cmts.length ? cmtInsight(cur.cmts) : null, ctot = ci ? Object.values(ci.cats).reduce((a, b) => a + b, 0) : 0;
-    const cm = ci ? `<div><h4>Bình luận người xem · ${full(cur.cmts.length)} bình luận đọc được</h4>${stackBar(Object.entries(ci.cats).filter(e => e[1]).map(([l, v], i) => ({ l, v, c: ['var(--c-indigo)', 'var(--c-ads)', 'var(--c-teal)', 'var(--c-blue)', 'var(--c-amber)', 'var(--label-3)'][i % 6] })))}
-      ${ci.models.length ? `<p class="card-sub" style="margin-top:8px">Mẫu máy / ống kính được nhắc nhiều: ${ci.models.map(m => `<b>${esc(m[0])}</b> (${m[1]})`).join(', ')}</p>` : ''}
-      <details class="ld-q"><summary>Một số câu hỏi tiêu biểu (${Math.min(ci.qs.length, 30)})</summary><ul>${ci.qs.slice(0, 30).map(q => `<li>${esc(q.replace(/@\S+/g, '@…').slice(0, 140))}</li>`).join('')}</ul></details></div>` : '';
-    const bench = cur.bench.length ? `<div><h4>So với các phiên LIVE tương tự (TikTok đối chiếu)</h4><div class="ld-bench">${[...new Map(cur.bench.map(b => [b[0], b])).values()].filter(b => TT_BENCH[b[0]]).map(b => `<div><span>${TT_BENCH[b[0]]}</span><b class="${b[1] >= 0 ? 'good' : 'bad'}">${b[1] >= 0 ? '+' : ''}${pct(b[1], 0)}</b></div>`).join('')}</div><p class="card-sub">Số dương: tốt hơn mức tham chiếu; số âm: thấp hơn. TikTok tự chọn nhóm phiên để so sánh.</p></div>` : '';
-    detail = `<div class="ld-detail"><div class="card-h"><div><h4 class="ld-h">${esc(cur.title)}</h4><p class="card-sub">${LV_PF[cur.pf].name} · ${v.day} ${v.txt} · ${fmtDur(cur.dur)} · ${cur.nProducts} sản phẩm trong giỏ live${cur.livePrice ? ' · có giá ưu đãi live' : ''}</p></div></div>
-      <div class="cards-2"><div><h4>Diễn biến trong phiên</h4><div class="chart" id="ldTrend"></div><div class="legend"><span><i class="lg-bar" style="--c:var(--c-teal)"></i>Bình luận</span><span><i class="lg-line" style="--c:${LV_PF[cur.pf].c}"></i>Người xem đồng thời (trục phải)</span></div></div>
-      <div><h4>Phễu chuyển đổi</h4>${funnel}<p class="card-sub">% bên phải: tỷ lệ so với bước ngay trước.</p></div></div>
-      <div class="cards-2"><div><h4>Nguồn lưu lượng</h4><div class="tbl-scroll">${srcs}</div></div><div><h4>Sản phẩm trong phiên</h4><div class="tbl-scroll">${ptab}</div></div></div>
-      ${cm || bench ? `<div class="cards-2">${cm}${bench}</div>` : ''}</div>`;
+      return `<p class="ld-fh">${h}</p><div class="ld-funnel">${st.map((s, i) => { const r = i && st[i - 1][1] ? s[1] / st[i - 1][1] : null, w = Math.max(8, Math.sqrt(s[1] / mx) * 100); return `<div class="ld-f"><div class="ld-fbar" style="width:${w.toFixed(1)}%;--c:${LV_PF[cur.pf].c}"><span>${s[0]}</span><b>${full(s[1])}</b></div>${r != null && r <= 1 ? `<em>↓ ${pct(r, 1)}</em>` : '<em></em>'}</div>`; }).join('')}</div>`; }).join('');
+    const prods = cur.products.filter(p => p.expo || p.clicks || p.atc || p.orders).sort((a, b) => (b.gmv - a.gmv) || (b.clicks - a.clicks)).slice(0, 8);
+    const bench = [...new Map(cur.bench.map(b => [b[0], b])).values()].filter(b => TT_BENCH[b[0]]).sort((a, b) => b[1] - a[1]);
+    detail = `<div class="ld-sec ld-detail"><h3 class="ld-sh">Chi tiết phiên: ${esc(cur.title)}</h3><p class="card-sub">${LV_PF[cur.pf].name} · ${v.day} ${v.txt} · ${fmtDur(cur.dur)} · ${cur.nProducts} sản phẩm trong giỏ live${cur.livePrice ? ' · có giá chỉ có trên Live' : ''}</p>
+      <div class="ld-grid2"><div class="ld-card"><h4>Diễn biến trong phiên</h4><div class="chart" id="ldTrend"></div><div class="legend"><span><i class="lg-bar" style="--c:var(--c-teal)"></i>Bình luận</span><span><i class="lg-line" style="--c:${LV_PF[cur.pf].c}"></i>Người xem đồng thời (trục phải)</span></div></div>
+      <div class="ld-card"><h4>Phễu chuyển đổi</h4>${funnel}</div></div>
+      <div class="ld-grid2"><div class="ld-card"><h4>Nguồn lượt xem</h4><div id="ldSrcCur"></div></div><div class="ld-card"><h4>Sản phẩm được click nhiều nhất</h4><div id="ldProd"></div></div></div>
+      ${bench.length ? `<div class="ld-card"><h4>So với các phiên LIVE tương tự (TikTok đối chiếu)</h4><div class="ld-div">${bench.map(b => { const w = Math.min(100, Math.abs(b[1]) * 100); return `<div class="ld-dr"><span>${TT_BENCH[b[0]]}</span><div class="ld-dt"><i class="${b[1] >= 0 ? 'pos' : 'neg'}" style="width:${(w / 2).toFixed(1)}%"></i></div><b class="${b[1] >= 0 ? 'good' : 'bad'}">${b[1] >= 0 ? '+' : ''}${pct(b[1], 0)}</b></div>`; }).join('')}</div><p class="card-sub">Bên phải: tốt hơn mức tham chiếu, bên trái: thấp hơn. TikTok tự chọn nhóm phiên để so sánh.</p></div>` : ''}
+      ${cur.cmts.length ? `<details class="ld-q"><summary>Câu hỏi tiêu biểu của người xem</summary><ul>${cmtInsight(cur.cmts).qs.slice(0, 30).map(q => `<li>${esc(q.replace(/@\S+/g, '@…').slice(0, 140))}</li>`).join('')}</ul></details>` : ''}</div>`;
+    LD._prods = prods;
   }
-  el.innerHTML = `<div class="card-h"><div><h3>Livestream deep-dive · Shopee & TikTok</h3><p class="card-sub">Tất cả phiên live đọc từ Shopee Creator Center và TikTok Seller Center${LIVE_S.length ? ' · cập nhật ' + (META.liveAt ? new Date((META.liveAt + 7 * 3600) * 1000).toISOString().slice(0, 16).replace('T', ' ').replace(/(\d+)-(\d+)-(\d+)/, '$3/$2/$1') : '') : ''}</p></div>${seg}</div>
-    <div class="kpi-mini ld-tiles">${tiles}</div>${ins}${table}${detail}`;
+  el.innerHTML = `<div class="ld-hero"><div><p class="ld-kicker">Báo cáo livestream · Nikon Việt Nam</p><h3>Shopee Live & TikTok LIVE</h3><p>${vnTime(first).txt.slice(0, 5)} – ${vnTime(last).txt.slice(0, 5)}/${new Date((last + 7 * 3600) * 1000).getUTCFullYear()} · ${A.n} phiên · cập nhật ${upd}</p></div>
+    <div class="ld-hero-r no-print"><div class="seg" id="ldSeg"><button data-pf="" class="${!LD.pf ? 'on' : ''}">Tất cả</button>${pfs.map(p => `<button data-pf="${p}" class="${LD.pf === p ? 'on' : ''}">${LV_PF[p].name}</button>`).join('')}</div><button class="btn-ghost sm" id="ldPrint">Xuất báo cáo PDF</button></div></div>
+    <div class="ld-stats">${tiles}</div><div class="ld-grid2">${timeline}${cmp || `<div class="ld-card"><h4>Phễu tổng</h4><p class="card-sub">Chỉ có một sàn trong bộ lọc.</p></div>`}</div>${audience}${traffic}${ins}${table}${detail}`;
   $$('#ldSeg button').forEach(b => b.addEventListener('click', () => { LD.pf = b.dataset.pf; renderLiveDeep(); }));
+  $('#ldPrint').addEventListener('click', () => { document.body.classList.add('print-live'); setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('print-live'), 500); }, 50); });
   $$('#liveDeep .ld-row').forEach(r => r.addEventListener('click', () => { LD.sel = r.dataset.k; renderLiveDeep(); const d = $('#liveDeep .ld-detail'); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
-  if (cur && cur.trend.length) {
-    const tr = cur.trend, lab = tr.map(x => { const d = new Date((x.t + 7 * 3600) * 1000); return p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()); });
-    colChart($('#ldTrend'), { labels: lab, series: [{ vals: tr.map(x => x.cmt), color: 'var(--c-teal)' }], lines: [{ vals: tr.map(x => x.ccu), color: LV_PF[cur.pf].c }], yFmt: full, y2Fmt: full, barLabels: false, height: 220, aria: 'Diễn biến người xem và bình luận trong phiên',
-      tipFn: i => `<b>${lab[i]}${cur.trendStep === 300 ? ' (5 phút)' : ''}</b>` + tipRows([['Người xem đồng thời', full(tr[i].ccu), LV_PF[cur.pf].c], ['Lượt xem mới', full(tr[i].pv)], ['Bình luận', full(tr[i].cmt), 'var(--c-teal)'], tr[i].show ? ['Lượt hiển thị', full(tr[i].show)] : null, tr[i].atc ? ['Thêm giỏ', full(tr[i].atc)] : null, tr[i].ord ? ['Đơn đặt', full(tr[i].ord)] : null]) });
+  // biểu đồ
+  const tl = ss.slice().sort((a, b) => a.start - b.start), tlLab = tl.map(x => vnTime(x.start).txt.slice(0, 5));
+  colChart($('#ldTimeline'), { labels: tlLab, series: pfs.map(p => ({ vals: tl.map(x => x.pf === p ? x.uv : 0), color: LV_PF[p].c })), lines: [{ vals: tl.map(x => Math.round(x.avgWatch || 0)), color: 'var(--c-teal)' }], yFmt: full, y2Fmt: v => full(v) + 's', barLabel: full, height: 240, every: 1, aria: 'Người xem theo từng phiên',
+    tipFn: i => `<b>${esc(tl[i].title)}</b>` + tipRows([['Sàn', LV_PF[tl[i].pf].name, LV_PF[tl[i].pf].c], ['Bắt đầu', vnTime(tl[i].start).txt], ['Người xem', full(tl[i].uv)], ['Đồng thời cao nhất', tl[i].pcu != null ? full(tl[i].pcu) : '–'], ['Xem TB', fmtSec(tl[i].avgWatch), 'var(--c-teal)'], ['Bình luận', full(tl[i].comments)], ['Đơn đặt', full(tl[i].orders)]]) });
+  const GC = { Nam: 'var(--c-blue)', Nữ: 'var(--c-indigo)', 'Không rõ': 'var(--label-3)' };
+  ldDonut('ldGenT', sumObj(ttProfs, 'gender'), 'Người xem', GC); ldDonut('ldGenS', sumObj(spProfs, 'gender'), 'Người xem', GC);
+  ldDonut('ldFan', sumObj(spProfs, 'fans'), 'Người xem', { 'Người theo dõi': 'var(--c-teal)', 'Chưa theo dõi': 'var(--label-3)' });
+  const age = sumObj(profs, 'age'), ageT = Object.values(age).reduce((a, b) => a + b, 0) || 1; ldBars('ldAge', ['18-24', '25-34', '35+', 'Không rõ'].filter(k => age[k]).map((k, i) => [k, age[k] / ageT, ['var(--c-teal)', 'var(--c-indigo)', 'var(--c-blue)', 'var(--label-3)'][i]]), v => pct(v, 0));
+  const regT = ss.filter(x => x.pf === 'tiktok').reduce((a, x) => a + (LIVE_PROF['tiktok' + x.id] ? x.uv : 0), 0) || 1; ldBars('ldReg', Object.entries(region).sort((a, b) => b[1] - a[1]).slice(0, 6).map(([k, v]) => [k, v / regT, 'var(--c-ads)']), v => pct(v, 1));
+  ldDonut('ldSrcT', srcBy('tiktok'), 'Lượt xem'); ldDonut('ldSrcS', srcBy('shopee'), 'Lượt xem');
+  if (ci) { ldDonut('ldCmt', Object.fromEntries(Object.entries(ci.cats)), 'Bình luận'); ldBars('ldModel', ci.models.slice(0, 8).map(m => [m[0], m[1], 'var(--c-indigo)'])); }
+  if (cur) {
+    const srcTot = cur.sources.reduce((a, s) => a + s.views, 0) || 1;
+    ldBars('ldSrcCur', cur.sources.slice(0, 7).map(s => [s.name, s.views, LV_PF[cur.pf].c, `${pct(s.views / srcTot, 0)}${s.show ? ' · vào phòng ' + pct(s.enter, 1) : ''}`]));
+    ldBars('ldProd', (LD._prods || []).map(p => [(p.pinned ? '📌 ' : '') + p.name.replace(/^(Máy ảnh( kỹ thuật số| Mirrorless)?|Ống nhòm 2 mắt cao cấp chuyên dụng)\s+/i, '').slice(0, 46), p.clicks, 'var(--c-blue)', `${full(p.atc)} giỏ · ${full(p.orders || p.units || 0)} đơn${p.stock != null ? ' · tồn ' + p.stock : ''}`]));
+    if (cur.trend.length) { const tr = cur.trend, lab = tr.map(x => { const d = new Date((x.t + 7 * 3600) * 1000); return p2(d.getUTCHours()) + ':' + p2(d.getUTCMinutes()); });
+      colChart($('#ldTrend'), { labels: lab, series: [{ vals: tr.map(x => x.cmt), color: 'var(--c-teal)' }], lines: [{ vals: tr.map(x => x.ccu), color: LV_PF[cur.pf].c }], yFmt: full, y2Fmt: full, barLabels: false, height: 220, aria: 'Diễn biến trong phiên',
+        tipFn: i => `<b>${lab[i]}${cur.trendStep === 300 ? ' (5 phút)' : ''}</b>` + tipRows([['Người xem đồng thời', full(tr[i].ccu), LV_PF[cur.pf].c], ['Lượt xem mới', full(tr[i].pv)], ['Bình luận', full(tr[i].cmt), 'var(--c-teal)'], tr[i].show ? ['Lượt hiển thị', full(tr[i].show)] : null, tr[i].atc ? ['Thêm giỏ', full(tr[i].atc)] : null, tr[i].ord ? ['Đơn đặt', full(tr[i].ord)] : null]) }); }
   }
 }
 
