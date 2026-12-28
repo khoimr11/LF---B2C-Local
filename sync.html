@@ -85,6 +85,13 @@ async function encrypt(obj, raw, file) {
   const ct = new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, await aes(raw), new TextEncoder().encode(JSON.stringify(obj))));
   return { v: 1, kdf: file.kdf, iter: file.iter, salt: file.salt, iv: b64e(iv), ct: b64e(ct), updated: new Date().toISOString() };
 }
+// dữ liệu livestream thô theo phiên: data.liveRaw = { shopee: { [sessionId]: {...} }, tiktok: { [roomId]: {...} } }
+function mergeLive(data, add) {
+  if (!add.liveRaw) return 0; let n = 0; const L = data.liveRaw || (data.liveRaw = {});
+  for (const pf of ['shopee', 'tiktok']) if (add.liveRaw[pf]) { L[pf] = Object.assign(L[pf] || {}, add.liveRaw[pf]); n += Object.keys(add.liveRaw[pf]).length; }
+  if (add.liveMeta) data.liveMeta = Object.assign(data.liveMeta || {}, add.liveMeta);
+  data.meta = { ...(data.meta || {}), liveAt: Math.floor(Date.now() / 1000) }; return n;
+}
 // same rules as scripts/data-tool.mjs merge
 function mergeTikTok(data, add) {
   // đơn TikTok Shop để riêng trong data.ttOrders (cùng định dạng hàng như đơn Shopee, [35] = 'tiktok')
@@ -92,8 +99,8 @@ function mergeTikTok(data, add) {
   for (const r of add.ttOrders || []) { const old = by.get(r[0]); if (!old) { by.set(r[0], r); added++; continue; }
     const m = r.slice(); for (let i = 11; i < Math.max(m.length, old.length); i++) if (m[i] === null || m[i] === undefined) m[i] = old[i] ?? null; by.set(r[0], m); updated++; }
   data.ttOrders = [...by.values()].sort((a, b) => b[1] - a[1]);
-  data.meta = { ...(data.meta || {}), ttAt: Math.floor(Date.now() / 1000) };
-  return { added, updated };
+  if ((add.ttOrders || []).length) data.meta = { ...(data.meta || {}), ttAt: Math.floor(Date.now() / 1000) };
+  return { added, updated, live: mergeLive(data, add) };
 }
 function merge(data, add) {
   const bySn = new Map(data.orders.map(r => [r[0], r])); let added = 0, updated = 0;
@@ -111,8 +118,8 @@ function merge(data, add) {
     const km = new Map((P.kpi || []).map(r => [r[0] + '|' + r[2], r])); (add.promo.kpi || []).forEach(r => km.set(r[0] + '|' + r[2], r)); P.kpi = [...km.values()].sort((a, b) => a[2] - b[2]); }
   if (add.catalog && add.catalog.length) data.catalog = add.catalog;
   if (add.ledger && add.ledger.length) { const from = Math.min(...add.ledger.map(r => r[0])); data.ledger = (data.ledger || []).filter(r => r[0] < from).concat(add.ledger).sort((a, b) => a[0] - b[0]); }
-  data.meta = { ...(data.meta || {}), at: Math.floor(Date.now() / 1000) };
-  return { added, updated };
+  if ((add.orders || []).length) data.meta = { ...(data.meta || {}), at: Math.floor(Date.now() / 1000) };
+  return { added, updated, live: mergeLive(data, add) };
 }
 let buf = [], shopWin = null, got = null;
 // nhận gói dữ liệu từ tab Shopee do chính trang này mở (postMessage, chỉ chấp nhận đúng cửa sổ và đúng origin)
