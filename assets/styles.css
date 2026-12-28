@@ -761,3 +761,11 @@ body[data-role] .role-sec { padding-top: 8px; }
 .ld-print-foot { margin-top: 18px; padding-top: 10px; border-top: 1px solid #e6e3ee; font-size: 10.5px; color: #6b6878; }
 .ld-card .bl { background: transparent; } .ld-card .blist { gap: 2px; }
 .back-range { margin-left: 8px; } .ld-all { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; color: rgba(255,255,255,.85); cursor: pointer; }
+/* chế độ chụp PDF: bố cục cố định như bản in */
+#liveDeep.pdf-mode { width: 1280px; max-width: none; border-radius: 0; box-shadow: none; }
+#liveDeep.pdf-mode .no-print { display: none !important; }
+#liveDeep.pdf-mode .ld-col ul { font-size: 12.3px; gap: 5px; line-height: 1.42; }
+#liveDeep.pdf-mode .ld-print-meta { display: flex !important; } #liveDeep.pdf-mode .ld-print-foot { display: block; }
+#liveDeep.pdf-mode .ld-stats { grid-template-columns: repeat(4, 1fr); } #liveDeep.pdf-mode .ld-grid2 { grid-template-columns: 1fr 1fr; } #liveDeep.pdf-mode .ld-ins { grid-template-columns: repeat(3, 1fr); } #liveDeep.pdf-mode .ld-grid4 { grid-template-columns: repeat(5, 1fr); }
+#liveDeep.pdf-mode .tbl-scroll { overflow: visible; } #liveDeep.pdf-mode .ld-q ul { max-height: none; columns: 2; display: block; } #liveDeep.pdf-mode .ld-q summary { display: none; }
+#liveDeep.pdf-mode > :not(.ld-hero) { margin-left: 20px; margin-right: 20px; } #liveDeep.pdf-mode .ld-detail { border-top: 0; }

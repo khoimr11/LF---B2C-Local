@@ -1508,6 +1508,33 @@ function ldDonut(id, obj, unit, colors) { const el = document.getElementById(id)
   el.insertAdjacentHTML('beforeend', `<div class="ld-lg">${parts.map(p => `<span><i style="background:${p.c}"></i>${esc(p.l)} <b>${pct(p.v / tot, 0)}</b></span>`).join('')}</div>`); }
 function ldBars(id, rows, fmt = full) { const el = document.getElementById(id); if (!el) return; if (!rows.length) { el.innerHTML = '<p class="empty-note">Sàn chưa cung cấp</p>'; return; }
   barList(el, rows.map(r => ({ l: r[0], v: r[1], label: fmt(r[1]), c: r[2] || 'var(--c-indigo)', sub: r[3] || '' }))); }
+/* Tải PDF trực tiếp (không qua hộp thoại in, giữ nguyên màu & biểu đồ) */
+const ldLoad = src => new Promise((ok, no) => { if (document.querySelector(`script[src="${src}"]`)) return ok(); const t = document.createElement('script'); t.src = src; t.onload = ok; t.onerror = () => no(new Error('Không tải được thư viện tạo PDF')); document.head.appendChild(t); });
+async function ldPdf(btn) {
+  const label = btn.textContent; btn.disabled = true; btn.textContent = 'Đang tạo PDF…'; const root = $('#liveDeep'), html = document.documentElement, theme = html.getAttribute('data-theme');
+  try {
+    await ldLoad('assets/vendor/html2canvas-pro.min.js'); await ldLoad('assets/vendor/jspdf.umd.min.js');
+    html.setAttribute('data-theme', 'light'); root.classList.add('pdf-mode'); $$('#liveDeep .ld-print-meta').forEach(m => m.style.display = 'flex'); $$('#liveDeep .ld-print-foot').forEach(m => m.style.display = 'block'); $$('#liveDeep details').forEach(d => d.open = true); untip();
+    await new Promise(r => setTimeout(r, 120));
+    const { jsPDF } = window.jspdf, pdf = new jsPDF({ orientation: 'landscape', unit: 'mm', format: 'a4' }), W = 297, H = 210, M = 9, CW = W - 2 * M, GAP = 4;
+    let y = M, first = true;
+    const PH = H - 2 * M, pxH = PH * root.offsetWidth / CW, blocks = [];
+    [...root.children].filter(e => !e.hidden && e.offsetHeight).forEach(e => { if (e.classList.contains('ld-sec') && e.offsetHeight > pxH * 1.4) [...e.children].filter(x => x.offsetHeight && x.tagName !== 'DETAILS' || x.tagName === 'DETAILS').forEach((x, i) => blocks.push({ el: x, pb: i === 0 && e.classList.contains('pb'), keep: i === 0 })); else blocks.push({ el: e, pb: e.classList.contains('pb') }); });
+    for (let bi = 0; bi < blocks.length; bi++) { const { el: b, pb } = blocks[bi];
+      const c = await html2canvas(b, { scale: 2, backgroundColor: '#ffffff', logging: false }), k = c.width / CW, h = c.height / k * (b.offsetWidth / root.offsetWidth), w = CW * (b.offsetWidth / root.offsetWidth);
+      const keepNext = blocks[bi].keep && blocks[bi + 1] ? blocks[bi + 1].el.offsetHeight * (CW / root.offsetWidth) : 0; // tiêu đề đi cùng khối kế tiếp
+      if (!first && (pb || y + Math.min(h, PH) + Math.min(keepNext, PH / 2) > H - M)) { pdf.addPage(); y = M; }
+      if (h <= PH) { pdf.addImage(c.toDataURL('image/jpeg', 0.93), 'JPEG', M + (CW - w) / 2, y, w, h); y += h + GAP; }
+      else if (h <= PH * 1.5) { if (y > M) { pdf.addPage(); y = M; } const f = PH / h; pdf.addImage(c.toDataURL('image/jpeg', 0.93), 'JPEG', M + (CW - w * f) / 2, y, w * f, PH); y += PH + GAP; }
+      else { let off = 0; while (off < c.height) { const sh = Math.min((H - M - y) * k, c.height - off), cc = document.createElement('canvas'); cc.width = c.width; cc.height = sh; cc.getContext('2d').drawImage(c, 0, off, c.width, sh, 0, 0, c.width, sh);
+          pdf.addImage(cc.toDataURL('image/jpeg', 0.93), 'JPEG', M, y, CW, sh / k); off += sh; if (off < c.height) { pdf.addPage(); y = M; } else y += sh / k + GAP; } }
+      first = false;
+    }
+    const n = pdf.getNumberOfPages(); for (let i = 1; i <= n; i++) { pdf.setPage(i); pdf.setFontSize(8); pdf.setTextColor(130); pdf.text('Nikon Viet Nam - Bao cao livestream Shopee & TikTok', M, H - 4); pdf.text(`${i}/${n}`, W - M, H - 4, { align: 'right' }); }
+    const d = vnTime(Math.floor(Date.now() / 1000)).d; pdf.save(`Bao-cao-livestream-Nikon-${d.getUTCFullYear()}${p2(d.getUTCMonth() + 1)}${p2(d.getUTCDate())}.pdf`);
+  } catch (e) { alert('Không tạo được PDF: ' + e.message + '. Có thể dùng Ctrl+P → Lưu dưới dạng PDF.'); }
+  finally { root.classList.remove('pdf-mode'); $$('#liveDeep .ld-print-meta, #liveDeep .ld-print-foot').forEach(m => m.style.display = ''); if (theme == null) html.removeAttribute('data-theme'); else html.setAttribute('data-theme', theme); btn.disabled = false; btn.textContent = label; }
+}
 function renderLiveDeep() {
   const el = $('#liveDeep'); if (!el) return;
   if (!LIVE_S.length) { el.hidden = true; return; } el.hidden = false;
@@ -1564,11 +1591,11 @@ function renderLiveDeep() {
   }
   el.innerHTML = `<div class="ld-hero"><div><p class="ld-kicker">Báo cáo livestream · Nikon Việt Nam</p><h3>Shopee Live & TikTok LIVE</h3><p>${vnTime(first).txt.slice(0, 5)} – ${vnTime(last).txt.slice(0, 5)}/${new Date((last + 7 * 3600) * 1000).getUTCFullYear()} · ${A.n} phiên · cập nhật ${upd}${useAll ? (LD.all ? '' : ' · không có phiên trong khoảng ngày đang chọn, đang hiện tất cả') : ' · theo khoảng ngày đang chọn'}</p></div>
     <div class="ld-print-meta"><span>Phạm vi: ${pfs.map(p => LV_PF[p].name).join(' + ')}</span><span>${full(A.n)} phiên · ${fmtDur(A.dur)}</span><span>${full(A.uv)} người xem</span><span>Nguồn: Shopee Creator Center, TikTok Seller Center</span><span>Xuất ngày ${vnTime(Math.floor(Date.now() / 1000)).txt}</span></div></div>
-    <div class="ld-hero-r no-print"><div class="seg" id="ldSeg"><button data-pf="" class="${!LD.pf ? 'on' : ''}">Tất cả</button>${pfs.map(p => `<button data-pf="${p}" class="${LD.pf === p ? 'on' : ''}">${LV_PF[p].name}</button>`).join('')}</div><label class="ld-all"><input type="checkbox" id="ldAll"${LD.all ? ' checked' : ''}> Tất cả phiên</label><button class="btn-ghost sm" id="ldPrint">Xuất báo cáo PDF</button></div></div>
+    <div class="ld-hero-r no-print"><div class="seg" id="ldSeg"><button data-pf="" class="${!LD.pf ? 'on' : ''}">Tất cả</button>${pfs.map(p => `<button data-pf="${p}" class="${LD.pf === p ? 'on' : ''}">${LV_PF[p].name}</button>`).join('')}</div><label class="ld-all"><input type="checkbox" id="ldAll"${LD.all ? ' checked' : ''}> Tất cả phiên</label><button class="btn-ghost sm" id="ldPrint">⬇ Tải báo cáo PDF</button></div></div>
     <div class="ld-stats">${tiles}</div><div class="ld-grid2">${timeline}${cmp || `<div class="ld-card"><h4>Phễu tổng</h4><p class="card-sub">Chỉ có một sàn trong bộ lọc.</p></div>`}</div>${audience}${traffic}${ins}${table}${detail}<div class="ld-print-foot">Báo cáo tạo từ dashboard Nikon Việt Nam · số liệu do Shopee và TikTok cung cấp, cập nhật ${upd}. Nhận định được tính tự động nhằm hỗ trợ trao đổi giữa các team; các con số có thể thay đổi khi sàn cập nhật dữ liệu.</div>`;
   $$('#ldSeg button').forEach(b => b.addEventListener('click', () => { LD.pf = b.dataset.pf; renderLiveDeep(); }));
   $('#ldAll').addEventListener('change', e => { LD.all = e.target.checked; renderLiveDeep(); });
-  $('#ldPrint').addEventListener('click', () => { $$('#liveDeep details').forEach(d => d.open = true); document.body.classList.add('print-live'); setTimeout(() => { window.print(); setTimeout(() => document.body.classList.remove('print-live'), 500); }, 50); });
+  $('#ldPrint').addEventListener('click', e => ldPdf(e.currentTarget));
   $$('#liveDeep .ld-row').forEach(r => r.addEventListener('click', () => { LD.sel = r.dataset.k; const x = LIVE_S.find(y => y.pf + y.id === LD.sel); if (x && !LD.all) { const d = dayKey(x.start); if (d !== S.from || d !== S.to) { focusDays(d, d); return; } } renderLiveDeep(); const d = $('#liveDeep .ld-detail'); if (d) d.scrollIntoView({ behavior: 'smooth', block: 'start' }); }));
   // biểu đồ
   const tl = ss.slice().sort((a, b) => a.start - b.start), tlLab = tl.map(x => vnTime(x.start).txt.slice(0, 5));
